@@ -35,7 +35,15 @@ const schema = z.object({
   OTP_TTL_MINUTES: z.coerce.number().int().min(2).max(30).default(10),
   /** Development only: return email OTP codes in the API response so they can be tested without SMTP. */
   OTP_DEV_ECHO: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
-}).refine((e) => !(e.NODE_ENV === 'production' && e.OTP_DEV_ECHO), { message: 'OTP_DEV_ECHO must be false in production', path: ['OTP_DEV_ECHO'] });
+}).transform((e) => {
+  // Never show OTP codes in production. A leftover OTP_DEV_ECHO=true is switched off (with a warning)
+  // instead of stopping the server.
+  if (e.NODE_ENV === 'production' && e.OTP_DEV_ECHO) {
+    console.warn('OTP_DEV_ECHO=true is ignored in production. Remove it from the environment.');
+    return { ...e, OTP_DEV_ECHO: false };
+  }
+  return e;
+});
 
 const parsed = schema.safeParse(process.env);
 export class EnvConfigError extends Error {
