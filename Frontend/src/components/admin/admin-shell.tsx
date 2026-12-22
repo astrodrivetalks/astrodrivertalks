@@ -1,0 +1,62 @@
+import Link from 'next/link';
+import { Bell, ExternalLink, LogOut } from 'lucide-react';
+import { ADMIN_TYPES, requireUser } from '@/lib/auth';
+import { logout } from '@/app/actions/auth';
+import { authedApi } from '@/lib/api/authed';
+import { Avatar } from '@/components/ui';
+import { Sidebar } from './sidebar';
+
+interface Counts { astrologers: { kycPending: number; online: number }; refunds: { pendingCount: number }; support: { openTickets: number } }
+
+export async function AdminShell({ children }: { children: React.ReactNode }) {
+  const user = await requireUser(ADMIN_TYPES, '/admin');
+  const stats = await authedApi<Counts>('/admin/dashboard').catch(() => null);
+  const alerts = (stats?.astrologers.kycPending ?? 0) + (stats?.refunds.pendingCount ?? 0) + (stats?.support.openTickets ?? 0);
+
+  return (
+    <div className="flex min-h-screen bg-fundo font-ui">
+      <Sidebar isSuperAdmin={user.userType === 'super_admin'} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-end gap-5 border-b border-line bg-primary-50/90 px-8 backdrop-blur">
+          {stats && (
+            <div className="mr-auto flex items-center gap-2 text-sm text-ink-600">
+              <span className="h-2 w-2 rounded-full bg-success" aria-hidden />
+              <span><b className="text-ink-900 tabular">{stats.astrologers.online}</b> astrologers online</span>
+            </div>
+          )}
+          <Link href="/" target="_blank" className="hidden items-center gap-1.5 text-sm text-ink-600 hover:text-ink-900 md:flex">
+            View site <ExternalLink size={14} />
+          </Link>
+          <Link href="/admin#alerts" className="relative rounded-full p-2 text-ink-800 hover:bg-primary-100" aria-label={`${alerts} items need attention`}>
+            <Bell size={20} />
+            {alerts > 0 && <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">{alerts}</span>}
+          </Link>
+          <div className="flex items-center gap-3 border-l border-line pl-5">
+            <Avatar name={user.name} size={36} />
+            <div className="hidden leading-tight sm:block">
+              <p className="text-sm font-semibold text-ink-900">{user.name}</p>
+              <p className="text-xs text-ink-600 capitalize">{user.userType.replace('_', ' ')}</p>
+            </div>
+            <form action={logout}>
+              <button className="rounded-full p-2 text-ink-600 hover:bg-primary-100 hover:text-ink-900" aria-label="Log out" title="Log out">
+                <LogOut size={18} />
+              </button>
+            </form>
+          </div>
+        </header>
+        <main className="flex-1 px-8 py-8">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+export function AdminShellSkeleton() {
+  return (
+    <div className="flex min-h-screen bg-fundo">
+      <div className="w-72 border-r border-line bg-surface" />
+      <div className="flex-1">
+        <div className="h-16 border-b border-line bg-primary-50" />
+      </div>
+    </div>
+  );
+}

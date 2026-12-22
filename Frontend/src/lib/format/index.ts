@@ -1,0 +1,15 @@
+export const formatMoney = (minor: number | undefined | null, currency = 'INR') =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: (minor ?? 0) % 100 === 0 ? 0 : 2 }).format((minor ?? 0) / 100);
+
+export const formatDate = (v?: string | Date | null) =>
+  v ? new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(v)) : '—';
+
+export const formatDateTime = (v?: string | Date | null) =>
+  v ? new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }).format(new Date(v)) : '—';
+
+export const humanize = (s?: string | null) => (s ? s.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : '—');
+
+export const initials = (name?: string) =>
+  (name ?? '?').split(/\s+/).filter((p) => !/^(dr|shri|guru|pandit|acharya)\.?$/i.test(p)).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
+
+export const LANGUAGE_NAMES: Record<string, string> = { ta: 'Tamil', en: 'English', hi: 'Hindi', te: 'Telugu', ml: 'Malayalam', kn: 'Kannada', ar: 'Arabic', ms: 'Malay' };

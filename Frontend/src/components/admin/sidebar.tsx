@@ -1,0 +1,97 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useState } from 'react';
+import { ChevronDown, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
+import { GROUP_ORDER, RESOURCES } from '@/lib/admin/resources';
+import { ICONS } from './icons';
+
+const QUICK_CREATE = ['astrologers', 'promo-codes', 'horoscopes', 'banners', 'refunds', 'staff'];
+
+export function Sidebar({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const activeGroup = RESOURCES.find((r) => pathname.startsWith(`/admin/${r.slug}`))?.group;
+  const [open, setOpen] = useState<Record<string, boolean>>(() => ({ Operations: true, ...(activeGroup ? { [activeGroup]: true } : {}) }));
+
+  const groups = GROUP_ORDER.map((g) => ({ name: g, items: RESOURCES.filter((r) => r.group === g && (!r.superAdminOnly || isSuperAdmin)) })).filter((g) => g.items.length);
+  const linkBase = 'flex items-center gap-3 rounded-full px-4 py-2.5 font-ui text-sm transition-colors';
+
+  return (
+    <aside className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-line bg-surface transition-[width] ${collapsed ? 'w-20' : 'w-72'}`}>
+      <div className="flex h-16 items-center justify-between px-5">
+        <Link href="/admin" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight text-ink-900">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-500 text-base" aria-hidden>✦</span>
+          {!collapsed && <span>AstroDrive</span>}
+        </Link>
+        <button onClick={() => setCollapsed(!collapsed)} className="rounded-lg p-1.5 text-ink-600 hover:bg-fundo" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+        </button>
+      </div>
+
+      <div className="relative px-4 pb-3">
+        <button
+          onClick={() => setMenuOpen(!menuOpen)}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-ink-900 font-ui text-sm font-semibold text-white hover:bg-ink-800"
+          aria-expanded={menuOpen}
+        >
+          <Plus size={18} /> {!collapsed && <>Create <ChevronDown size={16} className="ml-auto" /></>}
+        </button>
+        {menuOpen && (
+          <div className="absolute inset-x-4 top-12 z-20 rounded-2xl border border-line bg-surface p-1.5 shadow-lg" onMouseLeave={() => setMenuOpen(false)}>
+            {QUICK_CREATE.map((slug) => {
+              const r = RESOURCES.find((x) => x.slug === slug)!;
+              const Icon = ICONS[r.icon];
+              return (
+                <Link key={slug} href={`/admin/${slug}/new`} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 font-ui text-sm text-ink-800 hover:bg-primary-50">
+                  {Icon && <Icon size={16} />} New {r.singular.toLowerCase()}
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto px-4 pb-6" aria-label="Admin">
+        <Link href="/admin" className={`${linkBase} ${pathname === '/admin' ? 'bg-primary-500 font-semibold text-ink-900' : 'text-ink-800 hover:bg-fundo'}`}>
+          <LayoutDashboard size={18} /> {!collapsed && 'Dashboard'}
+        </Link>
+        {groups.map((g) => (
+          <div key={g.name} className="pt-1">
+            {!collapsed && (
+              <button
+                onClick={() => setOpen((o) => ({ ...o, [g.name]: !o[g.name] }))}
+                className="flex w-full items-center justify-between rounded-full px-4 py-2 font-ui text-sm font-semibold text-ink-900 hover:bg-fundo"
+                aria-expanded={!!open[g.name]}
+              >
+                {g.name} <ChevronDown size={16} className={`text-ink-600 transition-transform ${open[g.name] ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+            {(collapsed || open[g.name]) && (
+              <ul className={collapsed ? 'space-y-1' : 'ml-5 space-y-0.5 border-l border-line pl-2'}>
+                {g.items.map((r) => {
+                  const active = pathname === `/admin/${r.slug}` || pathname.startsWith(`/admin/${r.slug}/`);
+                  const Icon = ICONS[r.icon];
+                  return (
+                    <li key={r.slug}>
+                      <Link
+                        href={`/admin/${r.slug}`}
+                        title={collapsed ? r.label : undefined}
+                        className={`flex items-center gap-3 rounded-full px-3 py-2 font-ui text-sm transition-colors ${active ? 'bg-primary-500 font-semibold text-ink-900' : 'text-ink-800 hover:bg-fundo'}`}
+                      >
+                        {Icon && <Icon size={16} className={active ? 'text-ink-900' : 'text-ink-600'} />}
+                        {!collapsed && r.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ))}
+      </nav>
+    </aside>
+  );
+}

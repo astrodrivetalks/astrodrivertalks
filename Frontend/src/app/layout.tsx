@@ -1,29 +1,20 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata } from 'next';
+import { Archivo, Exo_2, Inter } from 'next/font/google';
+import './globals.css';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const exo2 = Exo_2({ variable: '--font-exo2', subsets: ['latin'], weight: ['500', '600', '700', '800'] });
+const archivo = Archivo({ variable: '--font-archivo', subsets: ['latin'] });
+const inter = Inter({ variable: '--font-inter', subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: "Astro Drive Talks",
-  description: "Horoscope, Kundli and astrology consultations",
+  title: { default: 'Astro Drive Talks', template: '%s · Astro Drive Talks' },
+  description: 'Talk to trusted astrologers. Horoscope, Kundli and consultations in Tamil and English.',
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={`${exo2.variable} ${archivo.variable} ${inter.variable} h-full`}>
+      <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
 }

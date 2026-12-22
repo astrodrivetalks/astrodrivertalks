@@ -66,26 +66,24 @@ export const HOUSES = [
   { number: 12, name: 'Vyaya (Loss)', significations: ['expenses', 'foreign lands', 'liberation'] },
 ];
 
-const P = (module: string, actions: string[]) =>
-  actions.map((action) => ({ code: `${module}.${action}`, module, action }));
+import { PERMISSION_MODULES } from '../modules/admin/resources.js';
 
-export const PERMISSIONS = [
-  ...P('TENANT', ['VIEW', 'CREATE', 'EDIT', 'CONFIGURE', 'MANAGE']),
-  ...P('USER', ['VIEW', 'CREATE', 'EDIT', 'DELETE', 'EXPORT']),
-  ...P('ROLE', ['VIEW', 'CREATE', 'EDIT', 'DELETE']),
-  ...P('BIRTH_PROFILE', ['VIEW', 'CREATE', 'EDIT', 'DELETE']),
-  ...P('KUNDLI', ['VIEW', 'CREATE']),
-  ...P('ASTROLOGER', ['VIEW', 'CREATE', 'EDIT', 'APPROVE', 'REJECT']),
-  ...P('CONSULTATION', ['VIEW', 'CREATE', 'EDIT', 'MANAGE']),
-  ...P('PAYMENT', ['VIEW', 'REFUND', 'EXPORT']),
-  ...P('CONTENT', ['VIEW', 'CREATE', 'EDIT', 'PUBLISH']),
-  ...P('AUDIT', ['VIEW', 'EXPORT']),
-];
+const ACTIONS = ['VIEW', 'CREATE', 'EDIT', 'DELETE'] as const;
+export const PERMISSIONS = PERMISSION_MODULES.flatMap((module) =>
+  ACTIONS.map((action) => ({ code: `${module}.${action}`, module, action })),
+);
 
-const own = ['BIRTH_PROFILE.VIEW', 'BIRTH_PROFILE.CREATE', 'BIRTH_PROFILE.EDIT', 'BIRTH_PROFILE.DELETE', 'KUNDLI.VIEW', 'KUNDLI.CREATE'];
+const all = (...modules: string[]) => modules.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));
+const view = (...modules: string[]) => modules.map((m) => `${m}.VIEW`);
 
 export const TENANT_ROLES = [
-  { code: 'TENANT_ADMIN', name: 'Tenant Administrator', permissionCodes: PERMISSIONS.filter((p) => !p.code.startsWith('TENANT.CREATE')).map((p) => p.code) },
-  { code: 'ASTROLOGER', name: 'Astrologer', permissionCodes: ['CONSULTATION.VIEW', 'CONSULTATION.EDIT', 'KUNDLI.VIEW', 'CONTENT.VIEW'] },
-  { code: 'CUSTOMER', name: 'Customer', permissionCodes: [...own, 'CONSULTATION.VIEW', 'CONSULTATION.CREATE', 'CONTENT.VIEW'] },
+  // Tenant admins manage everything in their tenant except platform-level (TENANT) configuration.
+  { code: 'TENANT_ADMIN', name: 'Tenant Administrator', permissionCodes: PERMISSIONS.filter((p) => p.module !== 'TENANT').map((p) => p.code).concat(view('TENANT')) },
+  { code: 'OPERATIONS', name: 'Operations', permissionCodes: [...all('ASTROLOGER', 'CONSULTATION', 'SUPPORT', 'CATALOG'), ...view('USER', 'PAYMENT', 'REFUND')] },
+  { code: 'FINANCE', name: 'Finance', permissionCodes: [...all('PAYMENT', 'REFUND', 'PAYOUT', 'TAX'), ...view('CONSULTATION', 'USER', 'AUDIT')] },
+  { code: 'CONTENT_EDITOR', name: 'Content Editor', permissionCodes: [...all('CONTENT', 'PROMOTION'), ...view('ASTROLOGER')] },
+  { code: 'SUPPORT_AGENT', name: 'Support Agent', permissionCodes: [...all('SUPPORT'), ...view('USER', 'CONSULTATION', 'PAYMENT', 'REFUND')] },
+  { code: 'AUDITOR', name: 'Auditor (read-only)', permissionCodes: PERMISSIONS.filter((p) => p.action === 'VIEW').map((p) => p.code) },
+  { code: 'ASTROLOGER', name: 'Astrologer', permissionCodes: [...view('CONSULTATION', 'CONTENT')] },
+  { code: 'CUSTOMER', name: 'Customer', permissionCodes: [...all('BIRTH_PROFILE'), 'KUNDLI.VIEW', 'KUNDLI.CREATE'] },
 ];
