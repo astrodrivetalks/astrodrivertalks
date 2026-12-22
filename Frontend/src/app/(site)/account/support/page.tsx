@@ -7,6 +7,9 @@ import { NewTicketForm } from './support-forms';
 
 export const metadata: Metadata = { title: 'Support' };
 
+// Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.
+export const instant = false;
+
 export default function SupportPage() {
   return (
     <>

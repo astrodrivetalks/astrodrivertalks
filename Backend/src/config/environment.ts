@@ -15,7 +15,7 @@ const schema = z.object({
   CORS_ORIGINS: z
     .string()
     .default('')
-    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+    .transform((v) => v.split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)), // origins never end in /
 
   // Web sign-in cookies (the browser calls the API directly). COOKIE_DOMAIN shares them with the frontend
   // host, e.g. .astrodrivetalks.com when the site is astrodrivetalks.com and the API api.astrodrivetalks.com.

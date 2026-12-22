@@ -11,6 +11,9 @@ async function EditFor({ params }: { params: Promise<{ id: string }> }) {
   return <Edit id={(await params).id} />;
 }
 
+// Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.
+export const instant = false;
+
 export default function EditProfilePage({ params }: PageProps<'/account/profiles/[id]'>) {
   return (
     <>

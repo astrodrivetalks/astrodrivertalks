@@ -7,6 +7,9 @@ import { RechargeForm } from './recharge-form';
 
 export const metadata: Metadata = { title: 'Wallet' };
 
+// Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.
+export const instant = false;
+
 export default function WalletPage() {
   return (
     <>

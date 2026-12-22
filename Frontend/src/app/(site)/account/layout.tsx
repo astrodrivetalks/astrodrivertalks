@@ -2,6 +2,10 @@ import { Suspense } from 'react';
 import { Skeleton } from '@/components/ui';
 import { AccountGate } from './account-gate';
 
+// Signed-in area: content renders only after the browser has loaded the session from the API,
+// so it can't be validated for instant navigation.
+export const instant = false;
+
 export default function AccountLayout({ children }: LayoutProps<'/account'>) {
   return (
     <main>

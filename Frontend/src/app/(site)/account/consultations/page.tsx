@@ -6,6 +6,9 @@ import { List } from './list';
 
 export const metadata: Metadata = { title: 'Consultations' };
 
+// Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.
+export const instant = false;
+
 export default function ConsultationsPage() {
   return (
     <>

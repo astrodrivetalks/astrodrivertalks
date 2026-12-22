@@ -11,6 +11,9 @@ async function Edit({ params }: { params: Promise<{ resource: string; id: string
   return <EditView slug={r.slug} id={id} />;
 }
 
+// Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.
+export const instant = false;
+
 export default function EditResourcePage({ params }: PageProps<'/admin/[resource]/[id]'>) {
   return (
     <Suspense fallback={<Skeleton className="h-[480px]" />}>

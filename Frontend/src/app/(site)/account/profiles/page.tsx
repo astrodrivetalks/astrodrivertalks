@@ -7,6 +7,9 @@ import { List } from './list';
 
 export const metadata: Metadata = { title: 'Birth profiles' };
 
+// Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.
+export const instant = false;
+
 export default function ProfilesPage() {
   return (
     <>

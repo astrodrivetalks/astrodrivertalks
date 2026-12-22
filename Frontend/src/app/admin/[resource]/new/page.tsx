@@ -11,6 +11,9 @@ async function New({ params }: { params: Promise<{ resource: string }> }) {
   return <NewForm slug={r.slug} />;
 }
 
+// Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.
+export const instant = false;
+
 export default function NewResourcePage({ params }: PageProps<'/admin/[resource]/new'>) {
   return (
     <Suspense fallback={<Skeleton className="h-96 max-w-4xl" />}>

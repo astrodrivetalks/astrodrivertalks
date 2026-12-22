@@ -35,6 +35,16 @@ cd Native_App/customer-app && npm install && npx expo start
 - **Email:** Firebase has no email-code sign-in, so the backend issues 6-digit codes (HMAC-hashed, 10-minute expiry, 5 attempts, 60 s resend cooldown, 5 per hour) and sends them over `SMTP_URL`. Without SMTP in development, set `OTP_DEV_ECHO=true` to see codes on screen.
 - Codes sign in customers and astrologers only; staff accounts keep password login.
 
+## How the website talks to the API
+
+- **Signed-in areas call the API from the browser.** Login, register, OTP, account, wallet, booking and all of `/admin` call `NEXT_PUBLIC_API_BASE_URL` directly, so the calls show in DevTools → Network.
+- **Public pages are rendered on the server.** Home, astrologers, horoscope, help, services and content pages fetch from `API_BASE_URL` on the Next.js server, for SEO and speed.
+- **Session cookies:** requests sent with `x-client: web` get the session as httpOnly cookies (`adt_access`, `adt_refresh`), so page scripts never see a token. Cookie-authenticated requests must carry that header, which acts as the CSRF check. On a `TOKEN_EXPIRED` 401, the browser calls `/auth/refresh` once and retries. The mobile app keeps using Bearer tokens from the response body.
+- **Production:** browsers block these cookies across unrelated domains, including two different `*.vercel.app` projects. Serve the site and the API from one domain, e.g. `astrodrivetalks.com` and `api.astrodrivetalks.com`, then set:
+  - `COOKIE_DOMAIN=.astrodrivetalks.com` in the backend.
+  - The site's origin in `CORS_ORIGINS`.
+  - `NEXT_PUBLIC_API_BASE_URL=https://api.astrodrivetalks.com` in the frontend. It's inlined at build time, so redeploy after changing it.
+
 ## API (v1)
 
 All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or the request domain.
