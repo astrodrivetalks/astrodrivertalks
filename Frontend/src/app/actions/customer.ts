@@ -1,10 +1,12 @@
-'use server';
+'use client';
 
-import { randomUUID } from 'node:crypto';
-import { redirect } from 'next/navigation';
-import { revalidatePath } from 'next/cache';
-import { ApiError } from '@/lib/api/client';
-import { authedApi } from '@/lib/api/authed';
+// Customer form handlers. They run in the browser and call the API directly (visible in DevTools → Network).
+import { ApiError } from '@/lib/api/errors';
+import { apiFetch, invalidate } from '@/lib/api/browser';
+import { go } from '@/lib/nav';
+
+const randomUUID = () => crypto.randomUUID();
+const redirect = (url: string) => { invalidate(); go(url); };
 
 export type FormState = { error?: string; ok?: string; fieldErrors?: Record<string, string> };
 
@@ -14,7 +16,7 @@ const fail = (err: unknown): FormState => {
     const fieldErrors = Object.fromEntries(Object.entries(err.details ?? {}).map(([k, v]) => [k, v[0]]));
     return { error: err.message === 'Invalid request body' ? 'Please check the highlighted fields.' : err.message, fieldErrors };
   }
-  throw err; // redirects and unexpected errors propagate
+  return { error: err instanceof Error ? err.message : 'Something went wrong. Please try again.' };
 };
 const rupeesToMinor = (v: string) => Math.round(Number(v) * 100);
 
@@ -24,10 +26,10 @@ export async function recharge(_p: FormState, fd: FormData): Promise<FormState> 
   const promoCode = str(fd, 'promoCode') || undefined;
   if (!Number.isFinite(amountMinor) || amountMinor < 100) return { fieldErrors: { amount: 'Enter an amount of at least ₹1.' } };
   try {
-    const r = await authedApi<{ bonusMinor: number }>('/me/wallet/recharge', {
+    const r = await apiFetch<{ bonusMinor: number }>('/me/wallet/recharge', {
       method: 'POST', body: JSON.stringify({ amountMinor, promoCode, idempotencyKey: str(fd, 'idempotencyKey') || randomUUID() }),
-    }, '/account/wallet');
-    revalidatePath('/account', 'layout');
+    });
+    invalidate();
     const amt = (amountMinor / 100).toLocaleString('en-IN');
     return { ok: r.bonusMinor > 0 ? `₹${amt} added, plus ₹${(r.bonusMinor / 100).toLocaleString('en-IN')} bonus.` : `₹${amt} added to your wallet.` };
   } catch (e) { return fail(e); }
@@ -36,7 +38,7 @@ export async function recharge(_p: FormState, fd: FormData): Promise<FormState> 
 export async function checkPromo(code: string, amountRupees: number): Promise<{ bonusMinor?: number; error?: string }> {
   if (!code) return {};
   try {
-    return await authedApi<{ bonusMinor: number }>('/me/wallet/promo-check', { method: 'POST', body: JSON.stringify({ code, amountMinor: Math.round(amountRupees * 100) }) }, '/account/wallet');
+    return await apiFetch<{ bonusMinor: number }>('/me/wallet/promo-check', { method: 'POST', body: JSON.stringify({ code, amountMinor: Math.round(amountRupees * 100) }) });
   } catch (e) {
     return { error: e instanceof ApiError ? e.message : 'Could not check this code.' };
   }
@@ -59,21 +61,22 @@ export async function bookConsultation(_p: FormState, fd: FormData): Promise<For
   if (mode === 'scheduled' && !scheduledLocal) return { fieldErrors: { scheduledAt: 'Choose a date and time.' } };
   let code: string;
   try {
-    const c = await authedApi<{ code: string }>('/me/consultations', { method: 'POST', body: JSON.stringify(body) }, `/astrologers`);
+    const c = await apiFetch<{ code: string }>('/me/consultations', { method: 'POST', body: JSON.stringify(body) });
     code = c.code;
   } catch (e) {
     if (e instanceof ApiError && e.code === 'INSUFFICIENT_BALANCE') return { error: 'Your wallet balance is too low for this session. Recharge and try again.', fieldErrors: { wallet: 'low' } };
     return fail(e);
   }
-  revalidatePath('/account', 'layout');
+  invalidate();
   redirect(`/account/consultations?booked=${encodeURIComponent(code)}`);
+  return {};
 }
 
 export async function cancelConsultation(id: string, _p: FormState, fd: FormData): Promise<FormState> {
   try {
-    await authedApi(`/me/consultations/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: str(fd, 'reason') || undefined }) }, '/account/consultations');
+    await apiFetch(`/me/consultations/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: str(fd, 'reason') || undefined }) });
   } catch (e) { return fail(e); }
-  revalidatePath('/account', 'layout');
+  invalidate();
   return { ok: 'Cancelled. The amount is back in your wallet.' };
 }
 
@@ -81,9 +84,9 @@ export async function reviewConsultation(id: string, _p: FormState, fd: FormData
   const rating = Number(str(fd, 'rating'));
   if (!(rating >= 1 && rating <= 5)) return { fieldErrors: { rating: 'Choose a rating.' } };
   try {
-    await authedApi(`/me/consultations/${id}/review`, { method: 'POST', body: JSON.stringify({ rating, comment: str(fd, 'comment') || undefined }) }, '/account/consultations');
+    await apiFetch(`/me/consultations/${id}/review`, { method: 'POST', body: JSON.stringify({ rating, comment: str(fd, 'comment') || undefined }) });
   } catch (e) { return fail(e); }
-  revalidatePath('/account/consultations');
+  invalidate();
   return { ok: 'Thanks for your review.' };
 }
 
@@ -118,15 +121,16 @@ export async function saveBirthProfile(id: string | null, _p: FormState, fd: For
   if (!str(fd, 'latitude') || !str(fd, 'longitude') || !Number.isFinite(body.birthPlace.latitude) || !Number.isFinite(body.birthPlace.longitude)) fe['birthPlace.latitude'] = 'Pick a city from the list, or enter latitude and longitude.';
   if (Object.keys(fe).length) return { fieldErrors: fe };
   try {
-    await authedApi(id ? `/birth-profiles/${id}` : '/birth-profiles', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) }, '/account/profiles');
+    await apiFetch(id ? `/birth-profiles/${id}` : '/birth-profiles', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) });
   } catch (e) { return fail(e); }
-  revalidatePath('/account', 'layout');
+  invalidate();
   redirect('/account/profiles?saved=1');
+  return {};
 }
 
 export async function deleteBirthProfile(id: string) {
-  await authedApi(`/birth-profiles/${id}`, { method: 'DELETE' }, '/account/profiles');
-  revalidatePath('/account', 'layout');
+  await apiFetch(`/birth-profiles/${id}`, { method: 'DELETE' });
+  invalidate();
   redirect('/account/profiles?deleted=1');
 }
 
@@ -139,18 +143,19 @@ export async function createTicket(_p: FormState, fd: FormData): Promise<FormSta
   if (Object.keys(fe).length) return { fieldErrors: fe };
   let code: string;
   try {
-    code = (await authedApi<{ code: string }>('/me/tickets', { method: 'POST', body: JSON.stringify(body) }, '/account/support')).code;
+    code = (await apiFetch<{ code: string }>('/me/tickets', { method: 'POST', body: JSON.stringify(body) })).code;
   } catch (e) { return fail(e); }
-  revalidatePath('/account/support');
+  invalidate();
   redirect(`/account/support?created=${code}`);
+  return {};
 }
 
 export async function replyTicket(id: string, _p: FormState, fd: FormData): Promise<FormState> {
   const body = str(fd, 'body');
   if (!body) return { fieldErrors: { body: 'Write a message.' } };
   try {
-    await authedApi(`/me/tickets/${id}/messages`, { method: 'POST', body: JSON.stringify({ body }) }, '/account/support');
+    await apiFetch(`/me/tickets/${id}/messages`, { method: 'POST', body: JSON.stringify({ body }) });
   } catch (e) { return fail(e); }
-  revalidatePath('/account/support');
+  invalidate();
   return { ok: 'Message sent.' };
 }

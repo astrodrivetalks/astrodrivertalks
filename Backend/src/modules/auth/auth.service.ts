@@ -103,3 +103,8 @@ export async function refresh(tenantId: Types.ObjectId, refreshToken: string, me
 export async function logout(tenantId: Types.ObjectId, sessionId: string) {
   await SessionModel.updateOne({ _id: sessionId, tenantId, revokedAt: null }, { $set: { revokedAt: new Date() } });
 }
+
+/** Logout when only the refresh token is known (e.g. the access cookie already expired). */
+export async function logoutByRefreshToken(tenantId: Types.ObjectId, refreshToken: string) {
+  await SessionModel.updateOne({ tenantId, refreshTokenHash: hashToken(refreshToken), revokedAt: null }, { $set: { revokedAt: new Date() } });
+}

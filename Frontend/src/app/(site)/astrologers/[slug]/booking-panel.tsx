@@ -1,0 +1,47 @@
+'use client';
+
+import { useSession } from '@/components/session/session-provider';
+import { QueryView } from '@/components/session/query-view';
+import { useApi } from '@/lib/api/use-api';
+import type { Paged } from '@/lib/api/errors';
+import { ButtonLink, Skeleton } from '@/components/ui';
+import { BookingForm } from './booking-form';
+
+type Mode = 'chat' | 'audio' | 'video';
+interface Props {
+  slug: string;
+  astrologer: { id: string; isOnline: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
+  minScheduleAt: string;
+}
+
+/** The booking card: the public page stays server-rendered; wallet and profiles load from the API in the browser. */
+export function BookingPanel({ slug, astrologer, minScheduleAt }: Props) {
+  const { status, user } = useSession();
+  const isCustomer = user?.userType === 'customer';
+  const wallet = useApi<{ totalMinor: number }>(isCustomer ? '/me/wallet' : null);
+  const profiles = useApi<Paged<{ _id: string; profileName: string; isDefault: boolean }>>(isCustomer ? '/birth-profiles?limit=50' : null);
+
+  if (status === 'loading') return <Skeleton className="h-64" />;
+  if (!user) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-ink-600">Sign in to book a session. New customers get bonus credit on their first recharge.</p>
+        <ButtonLink href={`/login?next=/astrologers/${slug}`} className="w-full">Sign in to book</ButtonLink>
+        <ButtonLink href={`/register?next=/astrologers/${slug}`} variant="outline" className="w-full">Create an account</ButtonLink>
+      </div>
+    );
+  }
+  if (!isCustomer) return <p className="text-sm text-ink-600">Bookings are available for customer accounts.</p>;
+  return (
+    <QueryView q={wallet} skeleton={<Skeleton className="h-64" />}>
+      {(w) => (
+        <BookingForm
+          minScheduleAt={minScheduleAt}
+          astrologer={astrologer}
+          walletMinor={w.totalMinor}
+          profiles={(profiles.data?.items ?? []).map((p) => ({ id: p._id, name: p.profileName, isDefault: p.isDefault }))}
+        />
+      )}
+    </QueryView>
+  );
+}

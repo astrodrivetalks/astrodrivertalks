@@ -1,19 +1,15 @@
-'use server';
+'use client';
 
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
-import { api, ApiError } from '@/lib/api/client';
-import { clearSessionCookies, getAccessToken, setSessionCookies } from '@/lib/session';
-import { homeFor, type UserType } from '@/lib/auth';
+// Sign-in handlers. They run in the browser and call the API directly (visible in DevTools → Network).
+// The API answers `x-client: web` requests with httpOnly session cookies, so no token reaches page scripts.
+import { ApiError } from '@/lib/api/errors';
+import { apiFetch, invalidate, sessionChanged } from '@/lib/api/browser';
+import { homeFor, safeNext, type UserType } from '@/lib/auth';
+import { go } from '@/lib/nav';
 
 export type LoginState = { error?: string; identifier?: string };
 
-interface LoginResponse {
-  user: { userType: UserType };
-  tokens: { accessToken: string; refreshToken: string };
-}
-
-const safeNext = (next: string) => (next.startsWith('/') && !next.startsWith('//') ? next : '');
+interface SignInResponse { user: { userType: UserType }; isNew?: boolean }
 
 /** Emails pass through; mobiles become E.164 (a bare 10-digit number is taken as Indian, +91). */
 function normalizeIdentifier(raw: string): string {
@@ -26,40 +22,32 @@ function normalizeIdentifier(raw: string): string {
   return v;
 }
 
+function signedIn(destination: string) {
+  sessionChanged();
+  invalidate();
+  go(destination);
+}
+
+const unreachable = (err: unknown) => (err instanceof Error ? err.message : 'Could not reach the server. Please try again.');
+
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const identifier = normalizeIdentifier(String(formData.get('identifier') ?? ''));
   const password = String(formData.get('password') ?? '');
   const next = safeNext(String(formData.get('next') ?? ''));
-
   if (!identifier || !password) return { error: 'Enter your email or mobile and password.', identifier };
 
-  let destination: string;
   try {
-    const res = await api<LoginResponse>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ identifier, password, platform: 'web' }),
-      cache: 'no-store',
-    });
-    await setSessionCookies(res.tokens.accessToken, res.tokens.refreshToken);
-    destination = next || homeFor(res.user.userType);
+    const res = await apiFetch<SignInResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password, platform: 'web' }) });
+    signedIn(next || homeFor(res.user.userType));
+    return {};
   } catch (err) {
     if (err instanceof ApiError) {
       if (err.status === 429) return { error: 'Too many attempts. Please wait a few minutes.', identifier };
       if (err.status === 401 || err.status === 400) return { error: 'Incorrect email/mobile or password.', identifier };
       return { error: err.message, identifier };
     }
-    return { error: 'Could not reach the server. Please try again.', identifier };
+    return { error: unreachable(err), identifier };
   }
-  redirect(destination); // outside try: redirect() works by throwing
-}
-
-export async function logout() {
-  const token = await getAccessToken();
-  if (token) {
-    await api('/auth/logout', { method: 'POST', token, cache: 'no-store' }).catch(() => undefined);
-  }
-  await clearSessionCookies();
-  redirect('/login');
 }
 
 export type RegisterState = { error?: string; fieldErrors?: Record<string, string>; values?: Record<string, string> };
@@ -80,31 +68,23 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   if (Object.keys(fieldErrors).length) return { fieldErrors, values };
 
   try {
-    const res = await api<LoginResponse>('/auth/register', {
+    await apiFetch<SignInResponse>('/auth/register', {
       method: 'POST',
-      cache: 'no-store',
       body: JSON.stringify({ name: values.name, password, platform: 'web', ...(values.email ? { email: values.email } : {}), ...(values.mobile ? { mobile: values.mobile } : {}) }),
     });
-    await setSessionCookies(res.tokens.accessToken, res.tokens.refreshToken);
+    signedIn(next || '/account');
+    return {};
   } catch (err) {
     if (err instanceof ApiError) {
       if (err.status === 409) return { error: 'An account with this email or mobile already exists. Try signing in.', values };
       const fe = Object.fromEntries(Object.entries(err.details ?? {}).map(([k, v]) => [k, v[0]]));
       return { error: Object.keys(fe).length ? undefined : err.message, fieldErrors: fe, values };
     }
-    return { error: 'Could not reach the server. Please try again.', values };
+    return { error: unreachable(err), values };
   }
-  redirect(next || '/account');
 }
 
 // ---- OTP sign-in (email codes from the backend, phone codes via Firebase) ----------
-
-/** Passes the visitor's IP to the API so its per-IP rate limits apply to the visitor, not to this server. */
-async function clientIpHeaders(): Promise<Record<string, string>> {
-  const h = await headers();
-  const ip = h.get('x-forwarded-for')?.split(',')[0].trim() || h.get('x-real-ip') || '';
-  return ip ? { 'x-forwarded-for': ip } : {};
-}
 
 export type OtpResult = { error?: string; needName?: boolean; resendIn?: number; devCode?: string; sent?: boolean };
 
@@ -115,14 +95,12 @@ function otpError(err: unknown): OtpResult {
     if (err.status === 400 && err.code === 'BAD_REQUEST') return { error: Object.values(err.details ?? {})[0]?.[0] ?? err.message };
     return { error: err.message, ...(retry ? { resendIn: retry } : {}) };
   }
-  return { error: 'Could not reach the server. Please try again.' };
+  return { error: unreachable(err) };
 }
 
 export async function sendEmailCode(email: string): Promise<OtpResult> {
   try {
-    const r = await api<{ resendInSeconds: number; devCode?: string }>('/auth/otp/email/send', {
-      method: 'POST', cache: 'no-store', headers: await clientIpHeaders(), body: JSON.stringify({ email }),
-    });
+    const r = await apiFetch<{ resendInSeconds: number; devCode?: string }>('/auth/otp/email/send', { method: 'POST', body: JSON.stringify({ email }) });
     return { sent: true, resendIn: r.resendInSeconds, devCode: r.devCode };
   } catch (err) {
     return otpError(err);
@@ -130,17 +108,13 @@ export async function sendEmailCode(email: string): Promise<OtpResult> {
 }
 
 async function finishOtp(path: string, body: Record<string, unknown>, next: string): Promise<OtpResult> {
-  let destination: string;
   try {
-    const res = await api<LoginResponse & { isNew: boolean }>(path, {
-      method: 'POST', cache: 'no-store', headers: await clientIpHeaders(), body: JSON.stringify({ ...body, platform: 'web' }),
-    });
-    await setSessionCookies(res.tokens.accessToken, res.tokens.refreshToken);
-    destination = safeNext(next) || (res.isNew ? '/account/profiles/new?welcome=1' : homeFor(res.user.userType));
+    const res = await apiFetch<SignInResponse>(path, { method: 'POST', body: JSON.stringify({ ...body, platform: 'web' }) });
+    signedIn(safeNext(next) || (res.isNew ? '/account/profiles/new?welcome=1' : homeFor(res.user.userType)));
+    return {};
   } catch (err) {
     return otpError(err);
   }
-  redirect(destination);
 }
 
 export async function verifyEmailCode(email: string, code: string, name: string | undefined, next: string) {

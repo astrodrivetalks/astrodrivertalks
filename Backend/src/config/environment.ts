@@ -17,6 +17,12 @@ const schema = z.object({
     .default('')
     .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
 
+  // Web sign-in cookies (the browser calls the API directly). COOKIE_DOMAIN shares them with the frontend
+  // host, e.g. .astrodrivetalks.com when the site is astrodrivetalks.com and the API api.astrodrivetalks.com.
+  COOKIE_DOMAIN: z.string().trim().optional().transform((v) => v || undefined),
+  // lax works when site and API share a registrable domain. none is needed across sites (requires HTTPS).
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+
   // Firebase Admin (verifies phone OTP sign-ins). Service-account values from Firebase console.
   FIREBASE_PROJECT_ID: z.string().optional(),
   FIREBASE_CLIENT_EMAIL: z.string().optional(),

@@ -4,12 +4,10 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { BadgeCheck, ChevronLeft, MapPin } from 'lucide-react';
 import { getAstrologer, type PublicAstrologer } from '@/lib/site/data';
-import { getCurrentUser } from '@/lib/auth';
-import { getAccessToken } from '@/lib/session';
-import { api, type Paged } from '@/lib/api/client';
-import { Avatar, Badge, ButtonLink, Card, Skeleton, Stars } from '@/components/ui';
+import { connection } from 'next/server';
+import { Avatar, Badge, Card, Skeleton, Stars } from '@/components/ui';
 import { formatDate, formatMoney, humanize, LANGUAGE_NAMES } from '@/lib/format';
-import { BookingForm } from './booking-form';
+import { BookingPanel } from './booking-panel';
 
 async function load(slug: string) {
   const d = await getAstrologer(slug);
@@ -29,24 +27,8 @@ function earliestSlotIST() {
 }
 
 async function Booking({ a }: { a: PublicAstrologer }) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return (
-      <div className="space-y-3">
-        <p className="text-sm text-ink-600">Sign in to book a session. New customers get bonus credit on their first recharge.</p>
-        <ButtonLink href={`/login?next=/astrologers/${a.slug}`} className="w-full">Sign in to book</ButtonLink>
-        <ButtonLink href={`/register?next=/astrologers/${a.slug}`} variant="outline" className="w-full">Create an account</ButtonLink>
-      </div>
-    );
-  }
-  if (user.userType !== 'customer') return <p className="text-sm text-ink-600">Bookings are available for customer accounts.</p>;
-  const token = await getAccessToken();
-  const [wallet, profiles] = await Promise.all([
-    api<{ totalMinor: number }>('/me/wallet', { token, cache: 'no-store' }),
-    api<Paged<{ _id: string; profileName: string; isDefault: boolean }>>('/birth-profiles?limit=50', { token, cache: 'no-store' }).catch(() => ({ items: [] })),
-  ]);
-  const minScheduleAt = earliestSlotIST();
-  return <BookingForm minScheduleAt={minScheduleAt} astrologer={{ id: a._id, isOnline: a.isOnline, rates: a.rates, availability: a.availability }} walletMinor={wallet.totalMinor} profiles={profiles.items.map((p) => ({ id: p._id, name: p.profileName, isDefault: p.isDefault }))} />;
+  await connection(); // the earliest slot depends on the current time
+  return <BookingPanel slug={a.slug} minScheduleAt={earliestSlotIST()} astrologer={{ id: a._id, isOnline: a.isOnline, rates: a.rates, availability: a.availability }} />;
 }
 
 async function Content({ params }: { params: Promise<{ slug: string }> }) {

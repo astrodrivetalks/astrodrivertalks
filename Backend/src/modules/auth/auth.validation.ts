@@ -26,7 +26,8 @@ export const loginSchema = z.object({
   platform,
 });
 
-export const refreshSchema = z.object({ refreshToken: z.string().min(32) });
+// Web clients send the refresh token as a cookie instead, so the body may be empty.
+export const refreshSchema = z.object({ refreshToken: z.string().min(32).optional() });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

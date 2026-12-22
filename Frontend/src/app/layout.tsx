@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { Archivo, Exo_2, Inter } from 'next/font/google';
+import { DevApiLog } from '@/components/dev/dev-api-log';
+import { SessionProvider } from '@/components/session/session-provider';
 import './globals.css';
 
 const exo2 = Exo_2({ variable: '--font-exo2', subsets: ['latin'], weight: ['500', '600', '700', '800'] });
@@ -14,7 +16,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" className={`${exo2.variable} ${archivo.variable} ${inter.variable} h-full`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <SessionProvider>{children}</SessionProvider>
+        {process.env.NODE_ENV === 'development' && <DevApiLog />}
+      </body>
     </html>
   );
 }

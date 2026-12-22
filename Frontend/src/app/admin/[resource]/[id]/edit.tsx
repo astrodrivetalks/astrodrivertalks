@@ -1,0 +1,89 @@
+'use client';
+
+import { useSearchParams } from 'next/navigation';
+import { Trash2 } from 'lucide-react';
+import { getResource, type ResourceConfig } from '@/lib/admin/resources';
+import { deleteResource, saveResource } from '@/app/actions/admin';
+import { QueryView } from '@/components/session/query-view';
+import { useApi } from '@/lib/api/use-api';
+import { Alert, Button, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
+import { PageHeader } from '@/components/admin/page-header';
+import { ResourceForm } from '@/components/admin/resource-form';
+import { useRefOptions, type RefOptions } from '@/components/admin/ref-options';
+import { Cell, getPath } from '@/components/admin/cell';
+import { TicketThread } from '@/components/admin/ticket-thread';
+import { formatDateTime } from '@/lib/format';
+
+function Summary({ r, record }: { r: ResourceConfig; record: Record<string, unknown> }) {
+  return (
+    <Card className="p-6">
+      <h2 className="mb-4 text-sm font-semibold tracking-wide text-ink-600 uppercase">Details</h2>
+      <dl className="space-y-3 text-sm">
+        {r.columns.map((c) => (
+          <div key={c.key} className="flex items-start justify-between gap-4">
+            <dt className="text-ink-600">{c.label}</dt>
+            <dd className="text-right"><Cell row={record} col={c} /></dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-4 border-t border-line pt-3"><dt className="text-ink-600">Created</dt><dd>{formatDateTime(record.createdAt as string)}</dd></div>
+        {record.updatedAt ? <div className="flex justify-between gap-4"><dt className="text-ink-600">Updated</dt><dd>{formatDateTime(record.updatedAt as string)}</dd></div> : null}
+        <div className="flex justify-between gap-4"><dt className="text-ink-600">ID</dt><dd className="font-mono text-xs">{String(record._id)}</dd></div>
+      </dl>
+    </Card>
+  );
+}
+
+export function EditView({ slug, id }: { slug: string; id: string }) {
+  const r = getResource(slug)!;
+  const replied = useSearchParams().get('replied');
+  const q = useApi<Record<string, unknown>>(`/admin/${r.api}/${id}`);
+  const editable = !!r.fields && r.canEdit !== false;
+  const refOptions = useRefOptions(editable ? r.fields : undefined);
+  const notFound = <Card><EmptyState title={`${r.singular} not found`} description="It may have been deleted." /></Card>;
+  if (q.error?.status === 400) return notFound;
+  return (
+    <QueryView q={{ ...q, data: q.data && refOptions ? q.data : undefined }} skeleton={<Skeleton className="h-[480px]" />} notFound={notFound}>
+      {(record) => <Edit r={r} id={id} record={record} editable={editable} refOptions={refOptions!} replied={!!replied} />}
+    </QueryView>
+  );
+}
+
+function Edit({ r, id, record, editable, refOptions, replied }: { r: ResourceConfig; id: string; record: Record<string, unknown>; editable: boolean; refOptions: RefOptions; replied: boolean }) {
+  const title = String(getPath(record, r.titleKey) ?? r.singular);
+
+  return (
+    <>
+      <PageHeader
+        title={title}
+        description={r.singular}
+        crumbs={[{ label: 'Admin', href: '/admin' }, { label: r.label, href: `/admin/${r.slug}` }, { label: title }]}
+        actions={record.status !== undefined ? <StatusBadge value={record.status} /> : undefined}
+      />
+      {replied && <div className="mb-4"><Alert tone="success">Reply sent to the customer.</Alert></div>}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-6">
+          {editable ? (
+            <Card className="p-6 md:p-8">
+              <ResourceForm fields={r.fields!} values={record} action={saveResource.bind(null, r.slug, id)} cancelHref={`/admin/${r.slug}`} isEdit refOptions={refOptions} />
+            </Card>
+          ) : (
+            <Card className="p-6"><pre className="overflow-x-auto text-xs text-ink-800">{JSON.stringify(record, null, 2)}</pre></Card>
+          )}
+          {r.slug === 'tickets' && <TicketThread id={id} messages={(record.messages as never[]) ?? []} />}
+        </div>
+        <div className="space-y-6">
+          <Summary r={r} record={record} />
+          {r.canDelete !== false && editable && (
+            <Card className="p-6">
+              <h2 className="mb-2 text-sm font-semibold text-ink-900">Delete {r.singular.toLowerCase()}</h2>
+              <p className="mb-4 text-sm text-ink-600">This permanently removes the record. It is recorded in the audit log.</p>
+              <form action={() => deleteResource(r.slug, id)}>
+                <Button variant="danger" size="sm" type="submit"><Trash2 size={16} /> Delete</Button>
+              </form>
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,8 +1,9 @@
-'use server';
+'use client';
 
-import { redirect } from 'next/navigation';
-import { ApiError } from '@/lib/api/client';
-import { authedApi } from '@/lib/api/authed';
+// Admin form handlers. They run in the browser and call the API directly (visible in DevTools → Network).
+import { ApiError } from '@/lib/api/errors';
+import { apiFetch, invalidate } from '@/lib/api/browser';
+import { go } from '@/lib/nav';
 import { getResource, type Field } from '@/lib/admin/resources';
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string[]> };
@@ -41,29 +42,34 @@ export async function saveResource(slug: string, id: string | null, _prev: FormS
     if (v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) setPath(body, f.name, v);
   }
   try {
-    await authedApi(`/admin/${r.api}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    await apiFetch(`/admin/${r.api}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) });
   } catch (err) {
     if (err instanceof ApiError) return { error: err.message, fieldErrors: err.details };
-    throw err;
+    return { error: err instanceof Error ? err.message : 'Something went wrong.' };
   }
-  redirect(`/admin/${slug}?saved=1`);
+  invalidate();
+  go(`/admin/${slug}?saved=1`);
+  return {};
 }
 
 export async function deleteResource(slug: string, id: string) {
   const r = getResource(slug);
   if (!r) return;
-  await authedApi(`/admin/${r.api}/${id}`, { method: 'DELETE' });
-  redirect(`/admin/${slug}?deleted=1`);
+  await apiFetch(`/admin/${r.api}/${id}`, { method: 'DELETE' });
+  invalidate();
+  go(`/admin/${slug}?deleted=1`);
 }
 
 export async function replyToTicket(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const body = String(fd.get('body') ?? '').trim();
   if (!body) return { error: 'Write a reply first.' };
   try {
-    await authedApi(`/admin/tickets/${id}/messages`, { method: 'POST', body: JSON.stringify({ body }) });
+    await apiFetch(`/admin/tickets/${id}/messages`, { method: 'POST', body: JSON.stringify({ body }) });
   } catch (err) {
     if (err instanceof ApiError) return { error: err.message };
-    throw err;
+    return { error: err instanceof Error ? err.message : 'Something went wrong.' };
   }
-  redirect(`/admin/tickets/${id}?replied=1`);
+  invalidate();
+  go(`/admin/tickets/${id}?replied=1`);
+  return {};
 }

@@ -1,16 +1,22 @@
+'use client';
+
 import Link from 'next/link';
 import { Bell, ExternalLink, LogOut } from 'lucide-react';
-import { ADMIN_TYPES, requireUser } from '@/lib/auth';
-import { logout } from '@/app/actions/auth';
-import { authedApi } from '@/lib/api/authed';
+import { ADMIN_TYPES, type CurrentUser } from '@/lib/auth';
+import { RequireUser, useSession } from '@/components/session/session-provider';
+import { useApi } from '@/lib/api/use-api';
 import { Avatar } from '@/components/ui';
 import { Sidebar } from './sidebar';
 
 interface Counts { astrologers: { kycPending: number; online: number }; refunds: { pendingCount: number }; support: { openTickets: number } }
 
-export async function AdminShell({ children }: { children: React.ReactNode }) {
-  const user = await requireUser(ADMIN_TYPES, '/admin');
-  const stats = await authedApi<Counts>('/admin/dashboard').catch(() => null);
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  return <RequireUser allowed={ADMIN_TYPES} fallback={<AdminShellSkeleton />}>{(user) => <Shell user={user}>{children}</Shell>}</RequireUser>;
+}
+
+function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
+  const { signOut } = useSession();
+  const stats = useApi<Counts>('/admin/dashboard').data;
   const alerts = (stats?.astrologers.kycPending ?? 0) + (stats?.refunds.pendingCount ?? 0) + (stats?.support.openTickets ?? 0);
 
   return (
@@ -37,11 +43,9 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
               <p className="text-sm font-semibold text-ink-900">{user.name}</p>
               <p className="text-xs text-ink-600 capitalize">{user.userType.replace('_', ' ')}</p>
             </div>
-            <form action={logout}>
-              <button className="rounded-full p-2 text-ink-600 hover:bg-primary-100 hover:text-ink-900" aria-label="Log out" title="Log out">
-                <LogOut size={18} />
-              </button>
-            </form>
+            <button type="button" onClick={signOut} className="rounded-full p-2 text-ink-600 hover:bg-primary-100 hover:text-ink-900" aria-label="Log out" title="Log out">
+              <LogOut size={18} />
+            </button>
           </div>
         </header>
         <main className="flex-1 px-8 py-8">{children}</main>

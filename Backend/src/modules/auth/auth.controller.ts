@@ -5,6 +5,8 @@ import { isFirebaseConfigured } from '../../config/firebase.js';
 import { isMailConfigured } from '../../shared/mail/mailer.js';
 import { UserModel } from '../users/user.model.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import { verifyAccessToken } from './token.service.js';
+import { ACCESS_COOKIE, REFRESH_COOKIE, assertWebHeader, clearSessionCookies, isWebClient, readCookie, sendSession, setSessionCookies } from './cookies.js';
 
 const meta = (req: Request) => ({
   ip: req.ip,
@@ -13,22 +15,46 @@ const meta = (req: Request) => ({
 });
 
 export async function register(req: Request, res: Response) {
-  const result = await authService.register(req.tenant!.id, req.body, meta(req));
-  res.status(201).json({ success: true, data: result });
+  sendSession(req, res, 201, await authService.register(req.tenant!.id, req.body, meta(req)));
 }
 
 export async function login(req: Request, res: Response) {
-  const result = await authService.login(req.tenant!.id, req.body, meta(req));
-  res.json({ success: true, data: result });
+  sendSession(req, res, 200, await authService.login(req.tenant!.id, req.body, meta(req)));
 }
 
 export async function refresh(req: Request, res: Response) {
-  const tokens = await authService.refresh(req.tenant!.id, req.body.refreshToken, meta(req));
-  res.json({ success: true, data: { tokens } });
+  let token: string | undefined = req.body?.refreshToken;
+  const fromCookie = !token;
+  if (fromCookie) {
+    assertWebHeader(req);
+    token = readCookie(req, REFRESH_COOKIE);
+  }
+  if (!token) throw AppError.unauthorized('No session');
+  try {
+    const tokens = await authService.refresh(req.tenant!.id, token, meta(req));
+    if (fromCookie) {
+      setSessionCookies(res, tokens);
+      return res.json({ success: true, data: { session: { expiresIn: tokens.expiresIn } } });
+    }
+    res.json({ success: true, data: { tokens } });
+  } catch (err) {
+    if (fromCookie) clearSessionCookies(res);
+    throw err;
+  }
 }
 
 export async function logout(req: Request, res: Response) {
-  await authService.logout(req.tenant!.id, req.auth!.sessionId);
+  // Works with a Bearer token, the access cookie, or only the refresh cookie (access already expired).
+  const bearer = req.header('authorization')?.startsWith('Bearer ') ? req.header('authorization')!.slice(7) : undefined;
+  const access = bearer ?? readCookie(req, ACCESS_COOKIE);
+  const refresh = readCookie(req, REFRESH_COOKIE);
+  if (!bearer && (access || refresh)) assertWebHeader(req);
+  let sessionId: string | undefined;
+  if (access) { try { sessionId = verifyAccessToken(access).sessionId; } catch { /* expired: fall back to refresh */ } }
+  if (sessionId) await authService.logout(req.tenant!.id, sessionId);
+  else if (refresh) await authService.logoutByRefreshToken(req.tenant!.id, refresh);
+  else if (!isWebClient(req)) throw AppError.unauthorized();
+  clearSessionCookies(res);
   res.status(204).end();
 }
 
@@ -44,11 +70,11 @@ export async function sendEmailOtp(req: Request, res: Response) {
 
 export async function verifyEmailOtp(req: Request, res: Response) {
   const { email, code, name } = req.body;
-  res.json({ success: true, data: await otpService.verifyEmailOtp(req.tenant!.id, email, code, name, meta(req)) });
+  sendSession(req, res, 200, await otpService.verifyEmailOtp(req.tenant!.id, email, code, name, meta(req)));
 }
 
 export async function firebaseSignIn(req: Request, res: Response) {
-  res.json({ success: true, data: await otpService.firebaseSignIn(req.tenant!.id, req.body.idToken, req.body.name, meta(req)) });
+  sendSession(req, res, 200, await otpService.firebaseSignIn(req.tenant!.id, req.body.idToken, req.body.name, meta(req)));
 }
 
 export function otpConfig(_req: Request, res: Response) {

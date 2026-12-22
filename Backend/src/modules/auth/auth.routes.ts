@@ -19,5 +19,5 @@ authRouter.get('/otp/config', ctrl.otpConfig);
 authRouter.post('/otp/email/send', otpSendLimiter, validate({ body: emailOtpSendSchema }), asyncHandler(ctrl.sendEmailOtp));
 authRouter.post('/otp/email/verify', authLimiter, validate({ body: emailOtpVerifySchema }), asyncHandler(ctrl.verifyEmailOtp));
 authRouter.post('/firebase', authLimiter, validate({ body: firebaseSignInSchema }), asyncHandler(ctrl.firebaseSignIn));
-authRouter.post('/logout', authenticate, asyncHandler(ctrl.logout));
+authRouter.post('/logout', asyncHandler(ctrl.logout));
 authRouter.get('/me', authenticate, asyncHandler(ctrl.me));
