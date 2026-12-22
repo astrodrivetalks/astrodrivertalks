@@ -29,6 +29,22 @@ function sendError(req, res, status, code, message, details) {
   res.end(JSON.stringify({ success: false, error: { code, message, ...(details ? { details } : {}) } }));
 }
 
+// A safe, actionable reason for a startup failure: error class and a fixed hint, never values or URIs.
+function startupHint(err) {
+  const name = err?.name ?? 'Error';
+  const text = `${err?.code ?? ''} ${err?.message ?? ''}`;
+  if (name === 'MongoParseError' || /Invalid scheme|URI (must|malformed)|Invalid connection string/i.test(text))
+    return { reason: name, hint: 'MONGODB_URI is malformed. Paste it without quotes or spaces, starting with mongodb+srv://' };
+  if (/querySrv|ENOTFOUND|EAI_AGAIN/i.test(text))
+    return { reason: name, hint: 'The MongoDB host in MONGODB_URI was not found. Check the cluster address' };
+  if (/auth(entication)? failed|bad auth|code 18/i.test(text))
+    return { reason: name, hint: 'MongoDB rejected the username or password in MONGODB_URI' };
+  if (name === 'MongoServerSelectionError' || name === 'MongoNetworkError' || /ECONNREFUSED|ETIMEDOUT/i.test(text))
+    return { reason: name, hint: 'Cannot reach MongoDB. In Atlas → Network Access allow 0.0.0.0/0' };
+  if (err?.code === 'ERR_MODULE_NOT_FOUND') return { reason: name, hint: 'Build output is missing. Check that the build ran (npm run build)' };
+  return { reason: name };
+}
+
 export default async function handler(req, res) {
   let app;
   try {
@@ -42,7 +58,7 @@ export default async function handler(req, res) {
       // Names of the failing settings only (never values), so the deployment can be fixed.
       return sendError(req, res, 500, 'CONFIG_ERROR', 'Server configuration is missing or invalid', { check: err.fields });
     }
-    return sendError(req, res, 503, 'STARTUP_FAILED', 'Service temporarily unavailable');
+    return sendError(req, res, 503, 'STARTUP_FAILED', 'Service temporarily unavailable', startupHint(err));
   }
   return app(req, res);
 }
