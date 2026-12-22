@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 
 /** Per-IP rate limit that answers in the API's JSON error format. */
 export const limiter = (windowMinutes: number, limit: number) =>
