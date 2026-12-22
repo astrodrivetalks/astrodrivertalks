@@ -11,7 +11,10 @@ import { ACTIONS, can, setPermission, type Action, type PermissionCatalog, type 
 import { useSession } from '@/components/session/session-provider';
 import { QueryView, NotFoundCard } from '@/components/session/query-view';
 import { Alert, Badge, Button, ButtonLink, Card, Skeleton, cx } from '@/components/ui';
-import { Field, FormMessage, inputCls } from '@/components/ui/form';
+import { FormMessage } from '@/components/ui/form';
+import { FormikProvider, setIn, useFormik, type FormikErrors } from 'formik';
+import { TextField } from '@/components/ui/formik-fields';
+import { roleSchema } from '@/lib/forms/schemas';
 import { PageHeader } from './page-header';
 import { ICONS } from './icons';
 
@@ -58,12 +61,19 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
   const { user } = useSession();
   const isNew = !role;
   const seed = role ?? copyOf;
-  const [name, setName] = useState(copyOf ? `${copyOf.name} (copy)` : (role?.name ?? ''));
-  const [code, setCode] = useState(copyOf ? `${copyOf.code}_COPY`.slice(0, 40) : (role?.code ?? ''));
-  const [description, setDescription] = useState(seed?.description ?? '');
+  const formik = useFormik({
+    initialValues: {
+      name: copyOf ? `${copyOf.name} (copy)`.slice(0, 80) : (role?.name ?? ''),
+      code: copyOf ? `${copyOf.code}_COPY`.slice(0, 40) : (role?.code ?? ''),
+      description: seed?.description ?? '',
+    },
+    validationSchema: roleSchema(!role),
+    onSubmit: () => save(),
+  });
+  const { name, code, description } = formik.values;
   const [app, setApp] = useState<RoleApp>(seed?.app ?? 'admin');
   const [granted, setGranted] = useState(() => new Set(seed?.permissionCodes ?? []));
-  const [state, setState] = useState<{ saving?: boolean; error?: string; fieldErrors?: Record<string, string[]>; saved?: boolean }>({});
+  const [state, setState] = useState<{ error?: string; saved?: boolean }>({});
   const catalog = useApi<PermissionCatalog>(`/admin/permission-modules?app=${app}`);
 
   const isSuper = user?.userType === 'super_admin';
@@ -74,7 +84,7 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
   const changeApp = (next: RoleApp) => { setApp(next); setGranted(new Set()); };
 
   async function save() {
-    setState({ saving: true });
+    setState({});
     const permissionCodes = [...granted].sort();
     const body = isNew ? { code, name, description: description || undefined, app, permissionCodes } : { name, description, permissionCodes };
     try {
@@ -83,7 +93,12 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
       if (isNew) go(`/admin/roles/${saved._id}`);
       else setState({ saved: true });
     } catch (err) {
-      setState(err instanceof ApiError ? { error: err.message, fieldErrors: err.details } : { error: 'Something went wrong. Try again.' });
+      if (err instanceof ApiError && err.details) {
+        let errors: FormikErrors<typeof formik.values> = {};
+        for (const [k, v] of Object.entries(err.details)) if (k in formik.values) errors = setIn(errors, k, v.join(' '));
+        formik.setErrors(errors);
+      }
+      setState({ error: err instanceof ApiError ? err.message : 'Something went wrong. Try again.' });
     }
   }
 
@@ -112,16 +127,13 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
         )}
 
         <Card className="p-6 md:p-8">
+          <FormikProvider value={formik}>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <Field id="role-name" label="Role name" error={state.fieldErrors?.name?.[0]}>
-              <input id="role-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} disabled={readOnly} required maxLength={80} placeholder="Regional manager" />
-            </Field>
-            <Field id="role-code" label="Code" error={state.fieldErrors?.code?.[0]} hint={isNew ? 'Letters, numbers, - and _. Fixed once saved.' : 'Fixed once saved.'}>
-              <input id="role-code" className={cx(inputCls, 'font-mono uppercase')} value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '_'))} disabled={!isNew || readOnly} required maxLength={40} placeholder="REGIONAL_MANAGER" />
-            </Field>
-            <Field id="role-desc" label="Description" className="md:col-span-2" error={state.fieldErrors?.description?.[0]}>
-              <input id="role-desc" className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} disabled={readOnly} maxLength={300} placeholder="What this role is for" />
-            </Field>
+            <TextField name="name" id="role-name" label="Role name" required disabled={readOnly} maxLength={80} placeholder="Regional manager" />
+            <TextField name="code" id="role-code" label="Code" required={isNew} hint={isNew ? 'Letters, numbers, - and _. Fixed once saved.' : 'Fixed once saved.'}
+              inputClassName="font-mono uppercase" disabled={!isNew || readOnly} maxLength={40} placeholder="REGIONAL_MANAGER"
+              onChange={(e) => formik.setFieldValue('code', e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '_'))} />
+            <TextField name="description" id="role-desc" label="Description" className="md:col-span-2" disabled={readOnly} maxLength={300} placeholder="What this role is for" />
             <fieldset className="md:col-span-2">
               <legend className="text-sm font-medium text-ink-900">Applies to</legend>
               <div className="mt-1.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -137,6 +149,7 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
               </div>
             </fieldset>
           </div>
+          </FormikProvider>
         </Card>
 
         <QueryView q={catalog} skeleton={<Skeleton className="h-[560px]" />}>
@@ -146,13 +159,13 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
         {!readOnly && (
           <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface/95 p-4 shadow-lg backdrop-blur">
             <div className="min-w-0 flex-1">
-              {state.error ? <FormMessage error={state.error} /> : state.saved && !dirty ? <FormMessage ok="Saved. People with this role get the new access within 15 minutes, or when they sign in again." /> : (
+              {formik.submitCount > 0 && !formik.isValid ? <FormMessage error="Please fix the highlighted fields." /> : state.error ? <FormMessage error={state.error} /> : state.saved && !dirty ? <FormMessage ok="Saved. People with this role get the new access within 15 minutes, or when they sign in again." /> : (
                 <p className="text-sm text-ink-600">{dirty ? 'You have unsaved changes.' : 'No changes.'}</p>
               )}
             </div>
             <ButtonLink href="/admin/roles" variant="ghost">Cancel</ButtonLink>
-            <Button onClick={save} disabled={state.saving || !dirty || name.trim().length < 2 || (isNew && code.length < 2)}>
-              <Check size={16} aria-hidden /> {state.saving ? 'Saving…' : isNew ? 'Create role' : 'Save changes'}
+            <Button onClick={() => formik.submitForm()} disabled={formik.isSubmitting || !dirty}>
+              <Check size={16} aria-hidden /> {formik.isSubmitting ? 'Saving…' : isNew ? 'Create role' : 'Save changes'}
             </Button>
           </div>
         )}

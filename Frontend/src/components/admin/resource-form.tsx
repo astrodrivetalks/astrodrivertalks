@@ -1,9 +1,13 @@
 'use client';
 
-import { useActionState } from 'react';
 import Link from 'next/link';
+import { useMemo } from 'react';
+import { FormikProvider, Form, setIn, useField } from 'formik';
 import type { Field } from '@/lib/admin/resources';
 import type { FormState } from '@/app/actions/admin';
+import { useActionFormik } from '@/lib/forms/formik';
+import { yup } from '@/lib/forms/schemas';
+import { useFieldError } from '@/components/ui/formik-fields';
 import { Button, cx } from '@/components/ui';
 import { humanize } from '@/lib/format';
 
@@ -11,20 +15,73 @@ type Option = { value: string; label: string };
 const get = (obj: unknown, path: string): unknown =>
   path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), obj);
 
-const inputCls = 'mt-1.5 w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:ring-2 focus:ring-primary-300 focus:outline-none';
+const inputCls = 'mt-1.5 w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:ring-2 focus:ring-primary-300 focus:outline-none aria-[invalid=true]:border-danger';
 
-function toInputValue(f: Field, v: unknown): string {
+function toInputValue(f: Field, v: unknown): unknown {
+  if (f.type === 'boolean') return Boolean(v);
+  if (f.type === 'refs') return Array.isArray(v) ? v.map((x) => String(typeof x === 'object' && x ? (x as { _id?: string })._id : x)) : [];
   if (v === undefined || v === null) return '';
+  if (f.type === 'ref') return typeof v === 'object' ? String((v as { _id?: string })._id ?? '') : String(v);
+  if (f.type === 'password') return '';
   if (f.type === 'money') return typeof v === 'number' ? String(v / 100) : '';
   if (f.type === 'tags') return Array.isArray(v) ? v.join(', ') : String(v);
   if (f.type === 'date') return String(v).slice(0, 10);
   if (f.type === 'datetime') {
     const d = new Date(String(v));
     if (Number.isNaN(d.getTime())) return '';
-    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-    return local.toISOString().slice(0, 16);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   }
   return String(v);
+}
+
+const emptyToUndef = (v: unknown, orig: unknown) => (orig === '' || orig === null ? undefined : v);
+
+/** Yup rule for one admin field, from its type, options and `required` flag. */
+function ruleFor(f: Field, isEdit: boolean): yup.AnySchema {
+  const need = `${f.label} is required.`;
+  switch (f.type) {
+    case 'boolean': return yup.boolean();
+    case 'refs': return yup.array(yup.string());
+    case 'number': {
+      const s = yup.number().transform(emptyToUndef).typeError(`${f.label} must be a number.`);
+      return f.required ? s.required(need) : s;
+    }
+    case 'money': {
+      const s = yup.number().transform(emptyToUndef).typeError(`${f.label} must be an amount.`).min(0, `${f.label} can’t be negative.`)
+        .test('paise', 'Use at most 2 decimal places.', (v) => v === undefined || Math.abs(Math.round(v * 100) - v * 100) < 1e-6);
+      return f.required ? s.required(need) : s;
+    }
+    case 'password': {
+      const s = yup.string().min(10, 'At least 10 characters.').max(128, 'At most 128 characters.');
+      return f.required && !isEdit ? s.required(need) : s;
+    }
+    default: {
+      let s = yup.string().trim();
+      if (f.type === 'email') s = s.email('Enter a valid email address.');
+      if (f.type === 'select' && f.options) s = s.oneOf(['', ...f.options], `Choose a valid ${f.label.toLowerCase()}.`);
+      if (f.type === 'datetime' || f.type === 'date') s = s.test('date', `Enter a valid ${f.type === 'date' ? 'date' : 'date and time'}.`, (v) => !v || !Number.isNaN(new Date(v).getTime()));
+      if (f.type === 'tags') s = s.test('tags', 'Separate items with commas.', (v) => !v || v.split(',').every((t) => t.trim().length <= 60));
+      if (f.placeholder?.startsWith('+') || f.name === 'mobile') s = s.transform((v: string) => v.replace(/[\s-]/g, '')).matches(/^\+[1-9]\d{7,14}$/, { message: 'Use +countrycode format, e.g. +919876543210.', excludeEmptyString: true });
+      if (f.name === 'slug') s = s.matches(/^[a-z0-9-]+$/, { message: 'Lowercase letters, numbers and dashes.', excludeEmptyString: true });
+      if (f.name === 'code' && f.placeholder && /^[A-Z_]+$/.test(f.placeholder)) s = s.matches(/^[A-Za-z0-9_-]+$/, { message: 'Letters, numbers, - and _ only.', excludeEmptyString: true });
+      return f.required ? s.required(need) : s;
+    }
+  }
+}
+
+/** Dotted names (rates.chat) → nested yup.object shapes, matching Formik's nested values. */
+function buildSchema(fields: Field[], isEdit: boolean) {
+  type Tree = { [k: string]: Tree | yup.AnySchema };
+  const tree: Tree = {};
+  for (const f of fields) {
+    const parts = f.name.split('.');
+    let node = tree;
+    parts.slice(0, -1).forEach((p) => { node = (node[p] ??= {}) as Tree; });
+    node[parts.at(-1)!] = ruleFor(f, isEdit);
+  }
+  const toSchema = (t: Tree): yup.AnyObjectSchema =>
+    yup.object(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, yup.isSchema(v) ? v : toSchema(v as Tree)])));
+  return toSchema(tree);
 }
 
 export function ResourceForm({
@@ -37,87 +94,79 @@ export function ResourceForm({
   isEdit: boolean;
   refOptions: Record<string, Option[]>;
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
-  const visible = fields.filter((f) => !(isEdit && f.createOnly));
-  const errorFor = (name: string) => state.fieldErrors?.[name] ?? state.fieldErrors?.[name.split('.')[0]];
+  const visible = useMemo(() => fields.filter((f) => !(isEdit && f.createOnly)), [fields, isEdit]);
+  const initialValues = useMemo(() => visible.reduce<Record<string, unknown>>((acc, f) => setIn(acc, f.name, toInputValue(f, get(values, f.name))), {}), [visible, values]);
+  const validationSchema = useMemo(() => buildSchema(visible, isEdit), [visible, isEdit]);
+  const { formik, state } = useActionFormik<Record<string, unknown>, FormState>({ initialValues, validationSchema, action });
+  // The API reports nested problems on the parent key (e.g. "rates"), so show those on each child field too.
+  const serverError = (name: string) => state.fieldErrors?.[name.split('.')[0]]?.join(' ');
 
   return (
-    <form action={formAction} className="space-y-6" noValidate>
-      {state.error && (
-        <div role="alert" className="rounded-2xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">
-          {state.error}
+    <FormikProvider value={formik}>
+      <Form className="space-y-6" noValidate>
+        {state.error && <div role="alert" className="rounded-2xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">{state.error}</div>}
+        {formik.submitCount > 0 && !formik.isValid && (
+          <p role="alert" className="rounded-2xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">Please fix the highlighted fields.</p>
+        )}
+        <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+          {visible.map((f) => <AdminField key={f.name} f={f} isEdit={isEdit} options={refOptions[f.name] ?? []} serverError={serverError(f.name)} />)}
         </div>
-      )}
-      <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
-        {visible.map((f) => {
-          const v = get(values, f.name);
-          const err = errorFor(f.name);
-          const id = `f-${f.name.replace(/\./g, '-')}`;
-          const describedBy = f.help || err ? `${id}-hint` : undefined;
+        <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
+          <Link href={cancelHref} className="rounded-full px-5 py-2.5 text-sm font-semibold text-ink-800 hover:bg-fundo">Cancel</Link>
+          <Button type="submit" disabled={formik.isSubmitting}>{formik.isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create'}</Button>
+        </div>
+      </Form>
+    </FormikProvider>
+  );
+}
 
-          if (f.type === 'boolean') {
+function AdminField({ f, isEdit, options, serverError }: { f: Field; isEdit: boolean; options: Option[]; serverError?: string }) {
+  const [field, , helpers] = useField(f.type === 'boolean' ? { name: f.name, type: 'checkbox' } : f.name);
+  const err = useFieldError(f.name) ?? serverError;
+  const id = `f-${f.name.replace(/\./g, '-')}`;
+  const a11y = { 'aria-invalid': !!err, 'aria-describedby': f.help || err ? `${id}-hint` : undefined };
+
+  if (f.type === 'boolean') {
+    return (
+      <label className="flex items-center gap-3 rounded-xl border border-line bg-fundo/60 px-4 py-3 text-sm font-medium text-ink-900">
+        <input type="checkbox" {...field} className="h-4 w-4 accent-ink-900" /> {f.label}
+      </label>
+    );
+  }
+  const value = (field.value ?? '') as string;
+  return (
+    <div className={cx(f.wide && 'md:col-span-2')}>
+      <label htmlFor={id} className="text-sm font-medium text-ink-900">
+        {f.label} {f.required && <span className="text-danger" aria-hidden>*</span>}
+      </label>
+      {f.type === 'textarea' ? (
+        <textarea id={id} {...field} value={value} rows={4} placeholder={f.placeholder} {...a11y} className={inputCls} />
+      ) : f.type === 'select' || f.type === 'ref' ? (
+        <select id={id} {...field} value={value} {...a11y} className={inputCls}>
+          <option value="">{isEdit && f.type === 'select' ? '— unchanged —' : 'Select…'}</option>
+          {f.type === 'select' ? f.options?.map((o) => <option key={o} value={o}>{humanize(o)}</option>) : options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      ) : f.type === 'refs' ? (
+        <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-labelledby={id}>
+          {options.map((o) => {
+            const list = (field.value as string[]) ?? [];
+            const checked = list.includes(o.value);
             return (
-              <label key={f.name} className="flex items-center gap-3 rounded-xl border border-line bg-fundo/60 px-4 py-3 text-sm font-medium text-ink-900">
-                <input type="checkbox" name={f.name} defaultChecked={Boolean(v)} className="h-4 w-4 accent-ink-900" />
-                {f.label}
+              <label key={o.value} className="flex cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm has-[:checked]:border-ink-900 has-[:checked]:bg-primary-100">
+                <input type="checkbox" checked={checked} onChange={() => helpers.setValue(checked ? list.filter((x) => x !== o.value) : [...list, o.value])} className="accent-ink-900" /> {o.label}
               </label>
             );
-          }
-          return (
-            <div key={f.name} className={cx(f.wide && 'md:col-span-2')}>
-              <label htmlFor={id} className="text-sm font-medium text-ink-900">
-                {f.label} {f.required && <span className="text-danger" aria-hidden>*</span>}
-              </label>
-              {f.type === 'textarea' ? (
-                <textarea id={id} name={f.name} rows={4} defaultValue={toInputValue(f, v)} placeholder={f.placeholder} aria-describedby={describedBy} aria-invalid={!!err} className={inputCls} />
-              ) : f.type === 'select' ? (
-                <select id={id} name={f.name} defaultValue={toInputValue(f, v)} aria-describedby={describedBy} aria-invalid={!!err} className={inputCls}>
-                  <option value="">{isEdit ? '— unchanged —' : 'Select…'}</option>
-                  {f.options?.map((o) => <option key={o} value={o}>{humanize(o)}</option>)}
-                </select>
-              ) : f.type === 'ref' ? (
-                <select id={id} name={f.name} defaultValue={typeof v === 'object' && v ? String((v as { _id?: string })._id) : toInputValue(f, v)} aria-invalid={!!err} className={inputCls}>
-                  <option value="">Select…</option>
-                  {(refOptions[f.name] ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              ) : f.type === 'refs' ? (
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  {(refOptions[f.name] ?? []).map((o) => {
-                    const selected = Array.isArray(v) && v.map(String).includes(o.value);
-                    return (
-                      <label key={o.value} className="flex cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm has-[:checked]:border-ink-900 has-[:checked]:bg-primary-100">
-                        <input type="checkbox" name={f.name} value={o.value} defaultChecked={selected} className="accent-ink-900" /> {o.label}
-                      </label>
-                    );
-                  })}
-                </div>
-              ) : (
-                <input
-                  id={id}
-                  name={f.name}
-                  type={f.type === 'money' || f.type === 'number' ? 'number' : f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : f.type === 'password' ? 'password' : 'text'}
-                  step={f.type === 'money' ? '0.01' : f.type === 'number' ? 'any' : undefined}
-                  defaultValue={f.type === 'password' ? '' : toInputValue(f, v)}
-                  placeholder={f.placeholder}
-                  autoComplete={f.type === 'password' ? 'new-password' : undefined}
-                  aria-describedby={describedBy}
-                  aria-invalid={!!err}
-                  className={inputCls}
-                />
-              )}
-              {(err || f.help) && (
-                <p id={`${id}-hint`} className={cx('mt-1.5 text-xs', err ? 'text-danger' : 'text-ink-600')}>
-                  {err ? err.join(' ') : f.help}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
-        <Link href={cancelHref} className="rounded-full px-5 py-2.5 text-sm font-semibold text-ink-800 hover:bg-fundo">Cancel</Link>
-        <Button type="submit" disabled={pending}>{pending ? 'Saving…' : isEdit ? 'Save changes' : 'Create'}</Button>
-      </div>
-    </form>
+          })}
+        </div>
+      ) : (
+        <input
+          id={id} {...field} value={value}
+          type={f.type === 'money' || f.type === 'number' ? 'number' : f.type === 'datetime' ? 'datetime-local' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : f.type === 'password' ? 'password' : 'text'}
+          step={f.type === 'money' ? '0.01' : f.type === 'number' ? 'any' : undefined}
+          placeholder={f.placeholder} autoComplete={f.type === 'password' ? 'new-password' : undefined} {...a11y} className={inputCls}
+        />
+      )}
+      {(err || f.help) && <p id={`${id}-hint`} className={cx('mt-1.5 text-xs', err ? 'font-medium text-danger' : 'text-ink-600')}>{err ?? f.help}</p>}
+    </div>
   );
 }

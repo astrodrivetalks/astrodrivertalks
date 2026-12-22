@@ -416,7 +416,7 @@ export const RESOURCES: ResourceConfig[] = [
 
   // ───────── Access ─────────
   {
-    slug: 'staff', api: 'users', label: 'Staff & admins', singular: 'Staff member', group: 'Access', icon: 'UserCog',
+    slug: 'staff', api: 'users', label: 'User Management', singular: 'Staff member', group: 'Access', icon: 'UserCog',
     description: 'Admin and staff accounts with role assignments.', titleKey: 'name', canDelete: false,
     columns: [{ key: 'name', label: 'Name', type: 'strong' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'lastLoginAt', label: 'Last login', type: 'datetime' }],
     filters: [{ key: 'userType', label: 'Type', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer'] }, { key: 'status', label: 'Status', options: USER_STATUS }],

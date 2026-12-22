@@ -5,8 +5,11 @@ import { Mail, Smartphone } from 'lucide-react';
 import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from 'firebase/auth';
 import { phoneSignIn, sendEmailCode, verifyEmailCode, type OtpResult } from '@/app/actions/auth';
 import { firebaseAuth, isFirebaseWebConfigured } from '@/lib/firebase-client';
+import { FormikProvider, Form, useField, useFormik } from 'formik';
 import { Button, cx } from '@/components/ui';
-import { Field, FormMessage, inputCls } from '@/components/ui/form';
+import { Field, FormMessage } from '@/components/ui/form';
+import { TextField, useFieldError } from '@/components/ui/formik-fields';
+import { otpCodeSchema, otpEnterSchema } from '@/lib/forms/schemas';
 
 type Method = 'phone' | 'email';
 const COUNTRIES = [
@@ -33,11 +36,6 @@ const fbMessage = (e: unknown) => FIREBASE_ERRORS[(e as { code?: string })?.code
 export function OtpSignIn({ next = '', askName = false }: { next?: string; askName?: boolean }) {
   const [method, setMethod] = useState<Method>(isFirebaseWebConfigured ? 'phone' : 'email');
   const [step, setStep] = useState<'enter' | 'code'>('enter');
-  const [country, setCountry] = useState('+91');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
   const [needName, setNeedName] = useState(askName);
   const [error, setError] = useState<string>();
   const [devCode, setDevCode] = useState<string>();
@@ -58,11 +56,20 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
 
   useEffect(() => () => verifier.current?.clear(), []);
 
+  const formik = useFormik({
+    initialValues: { name: '', country: '+91', phone: '', email: '', code: '' },
+    // Which fields are checked depends on the step: contact details first, then the 6-digit code.
+    validationSchema: step === 'enter' ? otpEnterSchema(method, askName) : otpCodeSchema(needName, !phoneVerified),
+    onSubmit: () => { if (step === 'enter') send(); else verify(); },
+  });
+  const { name, country, phone, email, code } = formik.values;
+  const setCode = (v: string) => formik.setFieldValue('code', v);
+
   const e164 = `${country}${phone.replace(/\D/g, '').replace(/^0+/, '')}`;
   const destination = method === 'phone' ? e164 : email.trim().toLowerCase();
 
   function reset(to: Method = method) {
-    setMethod(to); setStep('enter'); setCode(''); setError(undefined); setDevCode(undefined); setResendIn(0);
+    setMethod(to); setStep('enter'); setCode(''); formik.setTouched({}); formik.setErrors({}); setError(undefined); setDevCode(undefined); setResendIn(0);
     setNeedName(askName); setPhoneVerified(false); confirmation.current = null; idToken.current = null;
   }
 
@@ -84,20 +91,18 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
 
   function send() {
     setError(undefined);
-    if (askName && name.trim().length < 2) return setError('Enter your name.');
     if (method === 'email') {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destination)) return setError('Enter a valid email address.');
       start(async () => {
         const r = await sendEmailCode(destination);
-        if (r.sent) { setStep('code'); setDevCode(r.devCode); setResendIn(r.resendIn ?? 60); } else apply(r);
+        if (r.sent) { formik.setTouched({}); setStep('code'); setDevCode(r.devCode); setResendIn(r.resendIn ?? 60); } else apply(r);
       });
       return;
     }
-    if (!/^\+[1-9]\d{7,14}$/.test(e164)) return setError('Enter a valid mobile number.');
+    if (!/^\+[1-9]\d{7,14}$/.test(e164)) return formik.setFieldError('phone', 'Enter a valid mobile number.');
     start(async () => {
       try {
         confirmation.current = await signInWithPhoneNumber(firebaseAuth(), e164, getVerifier());
-        setStep('code'); setResendIn(60);
+        setStep('code'); setResendIn(60); formik.setTouched({});
       } catch (e) {
         verifier.current?.clear(); verifier.current = null; // a fresh reCAPTCHA for the next try
         setError(fbMessage(e));
@@ -107,8 +112,6 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
 
   function verify() {
     setError(undefined);
-    if (needName && name.trim().length < 2) return setError('Enter your name to create your account.');
-    if (!idToken.current && !/^\d{6}$/.test(code)) return setError('Enter the 6-digit code.');
     const n = needName ? name.trim() : undefined;
     start(async () => {
       if (method === 'email') return apply(await verifyEmailCode(destination, code, n, next));
@@ -143,28 +146,17 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
       {method === 'phone' && !isFirebaseWebConfigured ? (
         <FormMessage error="Phone sign-in isn’t set up yet (Firebase keys missing). Use email for now." />
       ) : (
-        <form onSubmit={(e) => { e.preventDefault(); if (step === 'enter') send(); else verify(); }} className="space-y-5" noValidate>
+        <FormikProvider value={formik}>
+        <Form className="space-y-5" noValidate>
           {(askName || needName) && (
-            <Field id="otp-name" label="Full name" hint={!askName ? 'New here: we’ll create your account.' : undefined}>
-              <input id="otp-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className={inputCls} />
-            </Field>
+            <TextField name="name" id="otp-name" label="Full name" autoComplete="name" maxLength={100} hint={!askName ? 'New here: we’ll create your account.' : undefined} />
           )}
 
           {step === 'enter' ? (
             method === 'phone' ? (
-              <Field id="otp-phone" label="Mobile number">
-                <div className="mt-1.5 flex gap-2">
-                  <label htmlFor="otp-country" className="sr-only">Country code</label>
-                  <select id="otp-country" value={country} onChange={(e) => setCountry(e.target.value)} className={cx(fieldBase, 'w-[7.5rem] shrink-0 pr-8')}>
-                    {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
-                  </select>
-                  <input id="otp-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} className={cx(fieldBase, 'min-w-0 flex-1')} />
-                </div>
-              </Field>
+              <PhoneField />
             ) : (
-              <Field id="otp-email" label="Email">
-                <input id="otp-email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
-              </Field>
+              <TextField name="email" id="otp-email" label="Email" type="email" autoComplete="email" placeholder="you@example.com" />
             )
           ) : (
             <>
@@ -173,11 +165,9 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
                 <button type="button" onClick={() => reset()} className="font-semibold text-ink-900 underline underline-offset-4">Change</button>
               </p>
               {!phoneVerified && (
-                <Field id="otp-code" label="Code">
-                  <input id="otp-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} autoFocus
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className={cx(inputCls, 'text-center font-ui text-2xl tracking-[0.5em] tabular')} />
-                </Field>
+                <TextField name="code" id="otp-code" label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  inputClassName="text-center font-ui text-2xl tracking-[0.5em] tabular" />
               )}
               {devCode && <p className="rounded-xl bg-primary-100 px-3.5 py-2.5 text-sm text-ink-900">Development mode: your code is <strong className="tabular">{devCode}</strong></p>}
             </>
@@ -194,9 +184,39 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
               )}
             </p>
           )}
-        </form>
+        </Form>
+        </FormikProvider>
       )}
       <div ref={captchaBox} />
     </div>
+  );
+}
+
+/** Country code + national number; validated as one field ("phone"). */
+function PhoneField() {
+  const error = useFieldError('phone');
+  return (
+    <Field id="otp-phone" label="Mobile number" error={error}>
+      <div className="mt-1.5 flex gap-2">
+        <label htmlFor="otp-country" className="sr-only">Country code</label>
+        <FormikSelect />
+        <FormikPhone invalid={!!error} />
+      </div>
+    </Field>
+  );
+}
+function FormikSelect() {
+  const [field] = useField('country');
+  return (
+    <select id="otp-country" {...field} className={cx(fieldBase, 'w-[7.5rem] shrink-0 pr-8')}>
+      {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+    </select>
+  );
+}
+function FormikPhone({ invalid }: { invalid: boolean }) {
+  const [field] = useField('phone');
+  return (
+    <input id="otp-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" {...field}
+      aria-invalid={invalid} aria-describedby={invalid ? 'otp-phone-error' : undefined} className={cx(fieldBase, 'min-w-0 flex-1 aria-[invalid=true]:border-danger')} />
   );
 }

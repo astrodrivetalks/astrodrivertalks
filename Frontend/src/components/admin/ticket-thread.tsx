@@ -1,13 +1,19 @@
 'use client';
 
-import { useActionState } from 'react';
-import { replyToTicket } from '@/app/actions/admin';
+import { FormikProvider, Form } from 'formik';
+import { replyToTicket, type FormState } from '@/app/actions/admin';
+import { useActionFormik } from '@/lib/forms/formik';
+import { adminReplySchema } from '@/lib/forms/schemas';
 import { Button, Card, cx } from '@/components/ui';
+import { FormMessage } from '@/components/ui/form';
+import { TextareaField } from '@/components/ui/formik-fields';
 
 type Msg = { _id: string; authorType: 'customer' | 'agent' | 'system'; body: string; createdAt: string };
 
 export function TicketThread({ id, messages }: { id: string; messages: Msg[] }) {
-  const [state, action, pending] = useActionState(replyToTicket.bind(null, id), {});
+  const { formik, state } = useActionFormik<{ body: string }, FormState>({
+    initialValues: { body: '' }, validationSchema: adminReplySchema, action: replyToTicket.bind(null, id),
+  });
   return (
     <Card className="p-6">
       <h2 className="mb-4 text-sm font-semibold tracking-wide text-ink-600 uppercase">Conversation</h2>
@@ -21,12 +27,13 @@ export function TicketThread({ id, messages }: { id: string; messages: Msg[] }) 
           </li>
         ))}
       </ol>
-      <form action={action} className="space-y-3">
-        <label htmlFor="reply" className="sr-only">Reply</label>
-        <textarea id="reply" name="body" rows={3} placeholder="Write a reply to the customer…" className="w-full rounded-xl border border-line px-3.5 py-2.5 text-sm focus:border-ink-900 focus:ring-2 focus:ring-primary-300 focus:outline-none" />
-        {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
-        <div className="flex justify-end"><Button type="submit" size="sm" disabled={pending}>{pending ? 'Sending…' : 'Send reply'}</Button></div>
-      </form>
+      <FormikProvider value={formik}>
+        <Form className="space-y-3" noValidate>
+          <TextareaField name="body" id="reply" label="Reply" labelHidden rows={3} maxLength={4000} placeholder="Write a reply to the customer…" />
+          <FormMessage error={state.error} />
+          <div className="flex justify-end"><Button type="submit" size="sm" disabled={formik.isSubmitting}>{formik.isSubmitting ? 'Sending…' : 'Send reply'}</Button></div>
+        </Form>
+      </FormikProvider>
     </Card>
   );
 }

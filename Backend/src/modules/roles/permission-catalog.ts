@@ -79,7 +79,7 @@ const GROUPS: { app: RoleApp; group: string; rows: Row[] }[] = [
   },
   {
     app: 'admin', group: 'Access', rows: [
-      ['USERS', 'Customers & staff', 'UserCog', NO_DELETE, 'Customer, staff and admin accounts'],
+      ['USERS', 'User Management', 'UserCog', NO_DELETE, 'Customer, staff and admin accounts'],
       ['ROLES', 'Roles & permissions', 'ShieldCheck', ALL, 'Who can see and change what'],
       ['AUDIT_LOGS', 'Audit logs', 'History', READ_ONLY, 'Who changed what, and when'],
     ],
