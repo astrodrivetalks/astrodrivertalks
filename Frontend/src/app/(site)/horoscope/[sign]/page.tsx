@@ -1,27 +1,33 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 import { Briefcase, ChevronLeft, Heart, IndianRupee, Leaf } from 'lucide-react';
-import { getHoroscopes, getSigns, SIGN_GLYPH } from '@/lib/site/data';
+import { getHoroscopes, getSigns, load, SIGN_CODES, SIGN_GLYPH } from '@/lib/site/data';
 import { RatingBar } from '@/components/site/rating-bar';
-import { ButtonLink, Card } from '@/components/ui';
+import { ButtonLink, Card, Skeleton } from '@/components/ui';
 import { formatDate, humanize } from '@/lib/format';
 
-export async function generateStaticParams() {
-  const signs = await getSigns().catch(() => []);
-  return signs.length ? signs.map((s) => ({ sign: s.code })) : [{ sign: 'MESHA' }];
+export function generateStaticParams() {
+  return SIGN_CODES.map((sign) => ({ sign }));
 }
+
+const WESTERN: Record<string, string> = {
+  MESHA: 'Aries', VRISHABHA: 'Taurus', MITHUNA: 'Gemini', KARKA: 'Cancer', SIMHA: 'Leo', KANYA: 'Virgo',
+  TULA: 'Libra', VRISCHIKA: 'Scorpio', DHANUS: 'Sagittarius', MAKARA: 'Capricorn', KUMBHA: 'Aquarius', MEENA: 'Pisces',
+};
 
 export async function generateMetadata({ params }: PageProps<'/horoscope/[sign]'>): Promise<Metadata> {
-  const { sign } = await params;
-  const s = (await getSigns().catch(() => [])).find((x) => x.code === sign.toUpperCase());
-  return { title: s ? `${s.name} (${s.westernName}) horoscope today` : 'Horoscope' };
+  const code = (await params).sign.toUpperCase();
+  if (!WESTERN[code]) return { title: 'Horoscope' };
+  const name = code[0] + code.slice(1).toLowerCase();
+  return { title: `${name} (${WESTERN[code]}) horoscope today`, description: `Today's ${name} rasi palan: career, money, relationships and wellbeing.` };
 }
 
-export default async function SignPage({ params }: PageProps<'/horoscope/[sign]'>) {
+async function SignContent({ params }: { params: Promise<{ sign: string }> }) {
   const { sign } = await params;
   const code = sign.toUpperCase();
-  const [signs, h] = await Promise.all([getSigns(), getHoroscopes(code)]);
+  const [signs, h] = await Promise.all([load(() => getSigns()), load(() => getHoroscopes(code))]);
   const s = signs.find((x) => x.code === code);
   if (!s) notFound();
   const r = h.items[0];
@@ -98,5 +104,13 @@ export default async function SignPage({ params }: PageProps<'/horoscope/[sign]'
         </aside>
       </div>
     </main>
+  );
+}
+
+export default function SignPage({ params }: PageProps<'/horoscope/[sign]'>) {
+  return (
+    <Suspense fallback={<div className="mx-auto w-full max-w-6xl space-y-6 px-5 py-16"><Skeleton className="h-40" /><Skeleton className="h-72" /></div>}>
+      <SignContent params={params} />
+    </Suspense>
   );
 }

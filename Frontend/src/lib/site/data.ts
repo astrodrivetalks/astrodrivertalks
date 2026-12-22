@@ -1,5 +1,7 @@
 import 'server-only';
 import { cacheLife } from 'next/cache';
+import { unstable_rethrow } from 'next/navigation';
+import { connection } from 'next/server';
 import { api, ApiError, type Paged } from '@/lib/api/client';
 import type { ZodiacSign } from '@/lib/api/types';
 
@@ -79,10 +81,28 @@ export async function getContentPage(slug: string) {
   return orNull(api<ContentPage>(`/public/pages/${encodeURIComponent(slug)}`));
 }
 
-/** Runs a loader and returns null instead of throwing, for optional page sections. */
-export async function safe<T>(p: Promise<T>): Promise<T | null> {
-  try { return await p; } catch { return null; }
+/**
+ * Loads public data for a page section at request time, never during the build, so a deploy
+ * neither depends on the API being reachable nor bakes an "unavailable" state into static HTML.
+ * The data itself is still served from the server cache ('use cache' above). Call inside <Suspense>.
+ */
+export async function load<T>(fn: () => Promise<T>): Promise<T> {
+  await connection();
+  return fn();
 }
+
+/** Like load(), but an optional section that fails at request time renders as null. */
+export async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load(fn);
+  } catch (err) {
+    unstable_rethrow(err);
+    return null;
+  }
+}
+
+/** Rasi codes, so sign pages can be listed without calling the API at build time. */
+export const SIGN_CODES = ['MESHA', 'VRISHABHA', 'MITHUNA', 'KARKA', 'SIMHA', 'KANYA', 'TULA', 'VRISCHIKA', 'DHANUS', 'MAKARA', 'KUMBHA', 'MEENA'];
 
 export const SPECIALIZATIONS = ['vedic', 'kp', 'numerology', 'tarot', 'vastu', 'palmistry', 'prashna', 'marriage', 'career', 'finance', 'health', 'remedies', 'muhurtham', 'relationships', 'family'];
 export const SIGN_GLYPH: Record<string, string> = {

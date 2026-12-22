@@ -1,15 +1,16 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { ArrowRight, BadgeCheck, Lock, MessageCircle, Search, Sparkles, Wallet } from 'lucide-react';
 import { getAstrologers, getBanners, getFaqs, getHoroscopes, getServices, getSigns, safe, SIGN_GLYPH } from '@/lib/site/data';
 import { AstrologerCard } from '@/components/site/astrologer-card';
 import { Section } from '@/components/site/section';
-import { ButtonLink } from '@/components/ui';
+import { ButtonLink, Skeleton } from '@/components/ui';
 import { formatDate, formatMoney, humanize } from '@/lib/format';
 
-export default async function Home() {
+async function HomeContent() {
   const [hero, strip, astrologers, signs, horoscopes, services, faqs] = await Promise.all([
-    safe(getBanners('home_hero')), safe(getBanners('home_strip')), safe(getAstrologers({ limit: '6' })),
-    safe(getSigns()), safe(getHoroscopes()), safe(getServices()), safe(getFaqs()),
+    safe(() => getBanners('home_hero')), safe(() => getBanners('home_strip')), safe(() => getAstrologers({ limit: '6' })),
+    safe(() => getSigns()), safe(() => getHoroscopes()), safe(() => getServices()), safe(() => getFaqs()),
   ]);
   const h = hero?.[0];
   const online = astrologers?.items.filter((a) => a.isOnline).length ?? 0;
@@ -142,5 +143,13 @@ export default async function Home() {
         </Section>
       )}
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<div className="mx-auto w-full max-w-6xl space-y-6 px-5 py-16"><Skeleton className="h-96" /><Skeleton className="h-64" /></div>}>
+      <HomeContent />
+    </Suspense>
   );
 }

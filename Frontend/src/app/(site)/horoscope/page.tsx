@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { getHoroscopes, getSigns, safe, SIGN_GLYPH } from '@/lib/site/data';
 import { PageHero } from '@/components/site/section';
-import { EmptyState } from '@/components/ui';
+import { EmptyState, Skeleton } from '@/components/ui';
 import { formatDate, humanize } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Daily horoscope', description: "Today's rasi palan for all twelve signs." };
 
-export default async function HoroscopePage() {
-  const [signs, h] = await Promise.all([safe(getSigns()), safe(getHoroscopes())]);
+async function HoroscopePageContent() {
+  const [signs, h] = await Promise.all([safe(() => getSigns()), safe(() => getHoroscopes())]);
   const bySign = new Map(h?.items.map((x) => [x.signCode, x]));
   return (
     <main>
@@ -40,5 +41,13 @@ export default async function HoroscopePage() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function HoroscopePage() {
+  return (
+    <Suspense fallback={<div className="mx-auto grid w-full max-w-6xl gap-4 px-5 py-16 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-48" />)}</div>}>
+      <HoroscopePageContent />
+    </Suspense>
   );
 }

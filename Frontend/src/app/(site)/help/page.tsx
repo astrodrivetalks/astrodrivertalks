@@ -1,14 +1,15 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { ArrowRight, LifeBuoy } from 'lucide-react';
 import { getFaqs, safe } from '@/lib/site/data';
 import { PageHero } from '@/components/site/section';
-import { ButtonLink } from '@/components/ui';
+import { ButtonLink, Skeleton } from '@/components/ui';
 import { humanize } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Help centre' };
 
-export default async function HelpPage() {
-  const faqs = (await safe(getFaqs())) ?? [];
+async function HelpPageContent() {
+  const faqs = (await safe(() => getFaqs())) ?? [];
   const groups = Object.entries(Object.groupBy(faqs, (f) => f.category));
   return (
     <main>
@@ -42,5 +43,13 @@ export default async function HelpPage() {
         </aside>
       </div>
     </main>
+  );
+}
+
+export default function HelpPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto w-full max-w-6xl px-5 py-16"><Skeleton className="h-96" /></div>}>
+      <HelpPageContent />
+    </Suspense>
   );
 }

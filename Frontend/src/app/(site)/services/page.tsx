@@ -1,13 +1,14 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { getServices, safe } from '@/lib/site/data';
 import { PageHero } from '@/components/site/section';
-import { ButtonLink, EmptyState } from '@/components/ui';
+import { ButtonLink, EmptyState, Skeleton } from '@/components/ui';
 import { formatMoney, humanize } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Services' };
 
-export default async function ServicesPage() {
-  const services = await safe(getServices());
+async function ServicesPageContent() {
+  const services = await safe(() => getServices());
   return (
     <main>
       <PageHero eyebrow="Services" title="Reports and consultations">Fixed-price reports and sessions from our astrologers.</PageHero>
@@ -34,5 +35,13 @@ export default async function ServicesPage() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function ServicesPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto grid w-full max-w-6xl gap-5 px-5 py-16 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-56" />)}</div>}>
+      <ServicesPageContent />
+    </Suspense>
   );
 }
