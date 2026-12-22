@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate } from '../auth/auth.middleware.js';
+import { authenticate, requirePermission as can } from '../auth/auth.middleware.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { objectId } from '../../shared/utils/zod.js';
@@ -21,12 +21,12 @@ customerRouter.use(authenticate);
 const ctx = (req: Parameters<typeof authenticate>[0]) => ({ tenantId: req.tenant!.id, userId: req.auth!.userId });
 const page = z.object({ page: z.coerce.number().int().min(1).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
-customerRouter.get('/wallet', asyncHandler(async (req, res) => {
+customerRouter.get('/wallet', can('APP_WALLET.READ'), asyncHandler(async (req, res) => {
   const w = await getOrCreateWallet(req.tenant!.id, req.auth!.userId);
   res.json({ success: true, data: { currency: w!.currency, balanceMinor: w!.balanceMinor, bonusMinor: w!.bonusMinor, totalMinor: w!.balanceMinor + w!.bonusMinor } });
 }));
 
-customerRouter.get('/wallet/ledger', asyncHandler(async (req, res) => {
+customerRouter.get('/wallet/ledger', can('APP_WALLET.READ'), asyncHandler(async (req, res) => {
   const { page: p = 1, limit = 20 } = page.parse(req.query);
   const filter = { tenantId: req.tenant!.id, userId: req.auth!.userId };
   const [items, total] = await Promise.all([
@@ -51,7 +51,7 @@ async function evaluatePromo(tenantId: Parameters<typeof credit>[0]['tenantId'],
   return { discountMinor: Math.min(discountMinor, amountMinor), promo: p };
 }
 
-customerRouter.post('/wallet/promo-check', asyncHandler(async (req, res) => {
+customerRouter.post('/wallet/promo-check', can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({ code: z.string().trim().min(2), amountMinor: z.number().int().min(100) }).parse(req.body);
   const { discountMinor } = await evaluatePromo(req.tenant!.id, b.code, b.amountMinor, 'wallet_recharge');
   res.json({ success: true, data: { discountMinor, bonusMinor: discountMinor } });
@@ -61,7 +61,7 @@ customerRouter.post('/wallet/promo-check', asyncHandler(async (req, res) => {
  * Wallet recharge. DEMO PROVIDER: the payment is marked successful immediately.
  * Replace with a real provider order + signed webhook confirmation before going live.
  */
-customerRouter.post('/wallet/recharge', asyncHandler(async (req, res) => {
+customerRouter.post('/wallet/recharge', can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({
     amountMinor: z.number().int().min(100, 'Minimum ₹1').max(10_000_000),
     promoCode: z.string().trim().optional(),
@@ -92,7 +92,7 @@ customerRouter.post('/wallet/recharge', asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: { transaction: result, bonusMinor: discountMinor, demo: true } });
 }));
 
-customerRouter.get('/transactions', asyncHandler(async (req, res) => {
+customerRouter.get('/transactions', can('APP_WALLET.READ'), asyncHandler(async (req, res) => {
   const { page: p = 1, limit = 20 } = page.parse(req.query);
   const filter = { tenantId: req.tenant!.id, userId: req.auth!.userId };
   const [items, total] = await Promise.all([
@@ -102,7 +102,7 @@ customerRouter.get('/transactions', asyncHandler(async (req, res) => {
   res.json({ success: true, data: { items, total, page: p, limit } });
 }));
 
-customerRouter.get('/consultations', asyncHandler(async (req, res) => {
+customerRouter.get('/consultations', can('APP_CONSULTATIONS.READ'), asyncHandler(async (req, res) => {
   const { page: p = 1, limit = 20 } = page.parse(req.query);
   const filter = { tenantId: req.tenant!.id, customerId: req.auth!.userId };
   const [items, total] = await Promise.all([
@@ -113,7 +113,7 @@ customerRouter.get('/consultations', asyncHandler(async (req, res) => {
   res.json({ success: true, data: { items: items.map((c) => ({ ...c, reviewed: reviewed.has(String(c._id)) })), total, page: p, limit } });
 }));
 
-customerRouter.post('/consultations', asyncHandler(async (req, res) => {
+customerRouter.post('/consultations', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({
     astrologerId: objectId, type: z.enum(['chat', 'audio', 'video']), mode: z.enum(['instant', 'scheduled']),
     scheduledAt: z.coerce.date().optional(), durationMinutes: z.number().int().min(5).max(120),
@@ -123,21 +123,21 @@ customerRouter.post('/consultations', asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: c });
 }));
 
-customerRouter.post('/consultations/:id/cancel', asyncHandler(async (req, res) => {
+customerRouter.post('/consultations/:id/cancel', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({ reason: z.string().max(300).optional() }).parse(req.body ?? {});
   res.json({ success: true, data: await consultations.cancel(ctx(req), String(req.params.id), b.reason) });
 }));
 
-customerRouter.post('/consultations/:id/review', asyncHandler(async (req, res) => {
+customerRouter.post('/consultations/:id/review', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().max(1000).optional() }).parse(req.body);
   res.status(201).json({ success: true, data: await consultations.review(ctx(req), String(req.params.id), b.rating, b.comment) });
 }));
 
-customerRouter.get('/tickets', asyncHandler(async (req, res) => {
+customerRouter.get('/tickets', can('APP_SUPPORT.READ'), asyncHandler(async (req, res) => {
   res.json({ success: true, data: await SupportTicketModel.find({ tenantId: req.tenant!.id, userId: req.auth!.userId }).sort({ createdAt: -1 }).limit(50).lean() });
 }));
 
-customerRouter.post('/tickets', asyncHandler(async (req, res) => {
+customerRouter.post('/tickets', can('APP_SUPPORT.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({
     subject: z.string().trim().min(3).max(140), body: z.string().trim().min(5).max(4000),
     category: z.enum(['payment', 'refund', 'consultation', 'account', 'privacy', 'technical', 'other']).optional(),
@@ -152,7 +152,7 @@ customerRouter.post('/tickets', asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: t });
 }));
 
-customerRouter.post('/tickets/:id/messages', asyncHandler(async (req, res) => {
+customerRouter.post('/tickets/:id/messages', can('APP_SUPPORT.WRITE'), asyncHandler(async (req, res) => {
   const { id } = z.object({ id: objectId }).parse(req.params);
   const b = z.object({ body: z.string().trim().min(1).max(4000) }).parse(req.body);
   const t = await SupportTicketModel.findOneAndUpdate(

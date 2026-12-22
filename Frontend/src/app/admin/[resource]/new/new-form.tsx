@@ -6,8 +6,14 @@ import { Card, Skeleton } from '@/components/ui';
 import { PageHeader } from '@/components/admin/page-header';
 import { ResourceForm } from '@/components/admin/resource-form';
 import { useRefOptions } from '@/components/admin/ref-options';
+import { RoleNewView } from '@/components/admin/role-editor';
 
 export function NewForm({ slug }: { slug: string }) {
+  if (slug === 'roles') return <RoleNewView />;
+  return <GenericNewForm slug={slug} />;
+}
+
+function GenericNewForm({ slug }: { slug: string }) {
   const r = getResource(slug)!;
   const refOptions = useRefOptions(r.fields);
   return (

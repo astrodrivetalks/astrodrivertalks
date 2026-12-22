@@ -5,6 +5,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { code, dateTime, isoDate, money, objectId, tags } from '../../shared/utils/zod.js';
 import { TenantModel } from '../tenants/tenant.model.js';
 import { RoleModel } from '../roles/role.model.js';
+import { beforeCreateRole, beforeDeleteRole, beforeUpdateRole, roleCreateSchema, roleUpdateSchema } from '../roles/role.admin.js';
 import { UserModel, USER_TYPES } from '../users/user.model.js';
 import { nextCode } from '../users/counter.model.js';
 import { CountryModel, CurrencyModel, LanguageModel, RegionModel } from '../geography/geography.models.js';
@@ -35,7 +36,7 @@ const PUBLISH = z.enum(['draft', 'in_review', 'published', 'archived']);
 export const resources: CrudResource[] = [
   // ───────── Platform (Super Admin) ─────────
   {
-    name: 'tenants', model: TenantModel, scope: 'platform', permission: 'TENANT', allowDelete: false,
+    name: 'tenants', model: TenantModel, scope: 'platform', allowDelete: false,
     searchFields: ['name', 'slug'], filterFields: ['status'],
     create: z.object({
       slug: s.toLowerCase().regex(/^[a-z0-9-]{3,40}$/, 'Lowercase letters, numbers and dashes'),
@@ -46,7 +47,7 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'subscription-plans', model: SubscriptionPlanModel, scope: 'platform', permission: 'TENANT',
+    name: 'subscription-plans', model: SubscriptionPlanModel, scope: 'platform',
     searchFields: ['name', 'code'], filterFields: ['status', 'interval'], defaultSort: { priceMinor: 1 },
     create: z.object({
       code, name: s.min(2), description: opt(s), priceMinor: money, currency: opt(s.length(3)),
@@ -56,16 +57,16 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'feature-flags', model: FeatureFlagModel, scope: 'platform', permission: 'TENANT',
+    name: 'feature-flags', model: FeatureFlagModel, scope: 'platform',
     searchFields: ['key', 'name'], filterFields: ['enabled'], defaultSort: { key: 1 },
     create: z.object({ key: code, name: s.min(2), description: opt(s), enabled: opt(z.boolean()), plans: opt(tags), countries: opt(tags) }),
   },
   {
-    name: 'regions', model: RegionModel, scope: 'platform', permission: 'TENANT', searchFields: ['name', 'code'], defaultSort: { name: 1 },
+    name: 'regions', model: RegionModel, scope: 'platform', searchFields: ['name', 'code'], defaultSort: { name: 1 },
     create: z.object({ code, name: s.min(2), status: opt(z.enum(['draft', 'active', 'inactive'])) }),
   },
   {
-    name: 'countries', model: CountryModel, scope: 'platform', permission: 'TENANT',
+    name: 'countries', model: CountryModel, scope: 'platform',
     searchFields: ['name', 'isoCode'], filterFields: ['status', 'launchStatus', 'regionCode'], defaultSort: { name: 1 },
     create: z.object({
       isoCode: s.length(2).toUpperCase(), name: s.min(2), regionCode: opt(s), callingCode: opt(s), currencyCode: opt(s.length(3)),
@@ -74,17 +75,17 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'currencies', model: CurrencyModel, scope: 'platform', permission: 'TENANT', searchFields: ['name', 'code'], defaultSort: { code: 1 },
+    name: 'currencies', model: CurrencyModel, scope: 'platform', searchFields: ['name', 'code'], defaultSort: { code: 1 },
     create: z.object({ code: s.length(3).toUpperCase(), name: s.min(2), symbol: opt(s), decimals: opt(z.number().int().min(0).max(4)), status: opt(z.enum(['draft', 'active', 'inactive'])) }),
   },
   {
-    name: 'languages', model: LanguageModel, scope: 'platform', permission: 'TENANT', searchFields: ['name', 'code'], defaultSort: { name: 1 },
+    name: 'languages', model: LanguageModel, scope: 'platform', searchFields: ['name', 'code'], defaultSort: { name: 1 },
     create: z.object({ code: s.min(2).max(8).toLowerCase(), name: s.min(2), nativeName: opt(s), rtl: opt(z.boolean()), status: opt(z.enum(['draft', 'active', 'inactive'])) }),
   },
 
   // ───────── Access ─────────
   {
-    name: 'users', model: UserModel, scope: 'tenant', permission: 'USER', allowDelete: false,
+    name: 'users', model: UserModel, scope: 'tenant', allowDelete: false,
     searchFields: ['name', 'email', 'mobile', 'userCode'], filterFields: ['userType', 'status'],
     create: z.object({
       name: s.min(2), email: opt(z.email().toLowerCase()), mobile: opt(s.regex(/^\+[1-9]\d{7,14}$/, 'Use +countrycode format')),
@@ -108,19 +109,19 @@ export const resources: CrudResource[] = [
     },
   },
   {
-    name: 'roles', model: RoleModel, scope: 'tenant', permission: 'ROLE', searchFields: ['name', 'code'], defaultSort: { name: 1 },
-    create: z.object({ code, name: s.min(2), description: opt(s), permissionCodes: opt(tags) }),
-    beforeCreate: (data) => ({ ...data, scope: 'tenant', isSystem: false }),
+    name: 'roles', model: RoleModel, scope: 'tenant', searchFields: ['name', 'code'], filterFields: ['app', 'isSystem'], defaultSort: { isSystem: -1, name: 1 },
+    create: roleCreateSchema, update: roleUpdateSchema,
+    beforeCreate: beforeCreateRole, beforeUpdate: beforeUpdateRole, beforeDelete: beforeDeleteRole,
   },
   {
-    name: 'audit-logs', model: AuditLogModel, scope: 'tenant', permission: 'AUDIT', readOnly: true,
+    name: 'audit-logs', model: AuditLogModel, scope: 'tenant', readOnly: true,
     searchFields: ['action', 'resourceType', 'resourceId'], filterFields: ['resourceType', 'actorType'],
     create: z.object({}), populate: [{ path: 'actorId', select: 'name email userCode' }],
   },
 
   // ───────── Business ─────────
   {
-    name: 'astrologers', model: AstrologerModel, scope: 'tenant', permission: 'ASTROLOGER', autoCode: { field: 'code', prefix: 'AST' },
+    name: 'astrologers', model: AstrologerModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'AST' },
     searchFields: ['displayName', 'code', 'city', 'specializations', 'languages'], filterFields: ['status', 'kycStatus', 'isOnline', 'featured'],
     create: z.object({
       displayName: s.min(2), slug: s.toLowerCase().regex(/^[a-z0-9-]{3,60}$/, 'Lowercase letters, numbers and dashes'),
@@ -135,14 +136,14 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'services', model: AstrologyServiceModel, scope: 'tenant', permission: 'CATALOG', searchFields: ['name', 'code'], filterFields: ['status', 'category'],
+    name: 'services', model: AstrologyServiceModel, scope: 'tenant', searchFields: ['name', 'code'], filterFields: ['status', 'category'],
     create: z.object({
       code, name: s.min(2), description: opt(s), category: opt(z.enum(['consultation', 'report', 'kundli', 'matching', 'remedy', 'other'])),
       priceMinor: money, currency: opt(s.length(3)), durationMinutes: opt(z.number().int().min(1)), status: opt(z.enum(['draft', 'active', 'inactive'])),
     }),
   },
   {
-    name: 'consultations', model: ConsultationModel, scope: 'tenant', permission: 'CONSULTATION', allowCreate: false, allowDelete: false,
+    name: 'consultations', model: ConsultationModel, scope: 'tenant', allowCreate: false, allowDelete: false,
     searchFields: ['code', 'notes'], filterFields: ['status', 'type', 'mode', 'paymentStatus', 'astrologerId', 'customerId'],
     populate: [customerRef, astrologerRef],
     create: z.object({}),
@@ -154,27 +155,27 @@ export const resources: CrudResource[] = [
     },
   },
   {
-    name: 'reviews', model: ReviewModel, scope: 'tenant', permission: 'CONSULTATION', allowCreate: false,
+    name: 'reviews', model: ReviewModel, scope: 'tenant', allowCreate: false,
     searchFields: ['comment', 'customerName'], filterFields: ['status', 'astrologerId', 'rating'], populate: [astrologerRef],
     create: z.object({}), update: z.object({ status: opt(z.enum(['published', 'hidden', 'flagged'])) }),
   },
 
   // ───────── Finance ─────────
   {
-    name: 'transactions', model: TransactionModel, scope: 'tenant', permission: 'PAYMENT', allowCreate: false, allowDelete: false,
+    name: 'transactions', model: TransactionModel, scope: 'tenant', allowCreate: false, allowDelete: false,
     searchFields: ['code', 'providerRef', 'promoCode'], filterFields: ['status', 'type', 'provider', 'userId'], populate: [userRef, astrologerRef],
     create: z.object({}), update: z.object({ status: opt(z.enum(TRANSACTION_STATUSES)), failureReason: opt(s) }),
   },
   {
-    name: 'wallets', model: WalletAccountModel, scope: 'tenant', permission: 'PAYMENT', readOnly: true,
+    name: 'wallets', model: WalletAccountModel, scope: 'tenant', readOnly: true,
     filterFields: ['status', 'userId'], defaultSort: { updatedAt: -1 }, populate: [userRef], create: z.object({}),
   },
   {
-    name: 'wallet-ledger', model: WalletLedgerModel, scope: 'tenant', permission: 'PAYMENT', readOnly: true,
+    name: 'wallet-ledger', model: WalletLedgerModel, scope: 'tenant', readOnly: true,
     searchFields: ['description', 'referenceId'], filterFields: ['direction', 'category', 'balanceType', 'userId'], populate: [userRef], create: z.object({}),
   },
   {
-    name: 'refunds', model: RefundModel, scope: 'tenant', permission: 'REFUND', autoCode: { field: 'code', prefix: 'RFD' }, allowDelete: false,
+    name: 'refunds', model: RefundModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'RFD' }, allowDelete: false,
     searchFields: ['code', 'notes'], filterFields: ['status', 'reason', 'destination'], populate: [userRef],
     create: z.object({
       userId: objectId, transactionId: opt(objectId), consultationId: opt(objectId), amountMinor: money.min(1),
@@ -195,7 +196,7 @@ export const resources: CrudResource[] = [
     },
   },
   {
-    name: 'payouts', model: PayoutModel, scope: 'tenant', permission: 'PAYOUT', autoCode: { field: 'code', prefix: 'PAY' }, allowDelete: false,
+    name: 'payouts', model: PayoutModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'PAY' }, allowDelete: false,
     searchFields: ['code', 'reference'], filterFields: ['status', 'astrologerId'], populate: [astrologerRef],
     create: z.object({
       astrologerId: objectId, periodFrom: opt(isoDate), periodTo: opt(isoDate), grossMinor: money, commissionMinor: opt(money),
@@ -205,7 +206,7 @@ export const resources: CrudResource[] = [
     beforeCreate: (d) => ({ ...d, netMinor: Number(d.grossMinor ?? 0) - Number(d.commissionMinor ?? 0) - Number(d.taxWithheldMinor ?? 0) }),
   },
   {
-    name: 'payment-providers', model: PaymentProviderModel, scope: 'tenant', permission: 'PAYMENT', searchFields: ['name'], filterFields: ['status', 'provider', 'environment'],
+    name: 'payment-providers', model: PaymentProviderModel, scope: 'tenant', searchFields: ['name'], filterFields: ['status', 'provider', 'environment'],
     defaultSort: { priority: 1 },
     create: z.object({
       name: s.min(2), provider: z.enum(['razorpay', 'cashfree', 'stripe', 'paypal', 'other']), environment: opt(z.enum(['sandbox', 'production'])),
@@ -216,7 +217,7 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'tax-rules', model: TaxRuleModel, scope: 'tenant', permission: 'TAX', searchFields: ['name', 'countryCode', 'jurisdiction'], filterFields: ['status', 'countryCode', 'taxType'],
+    name: 'tax-rules', model: TaxRuleModel, scope: 'tenant', searchFields: ['name', 'countryCode', 'jurisdiction'], filterFields: ['status', 'countryCode', 'taxType'],
     create: z.object({
       name: s.min(2), countryCode: s.length(2).toUpperCase(), jurisdiction: opt(s), taxType: opt(z.enum(['GST', 'VAT', 'SALES_TAX', 'WITHHOLDING', 'OTHER'])),
       ratePercent: z.number().min(0).max(100), inclusive: opt(z.boolean()), serviceCategory: opt(s), effectiveFrom: opt(isoDate), effectiveTo: opt(isoDate),
@@ -226,7 +227,7 @@ export const resources: CrudResource[] = [
 
   // ───────── Growth ─────────
   {
-    name: 'promo-codes', model: PromoCodeModel, scope: 'tenant', permission: 'PROMOTION', searchFields: ['code', 'description'], filterFields: ['status', 'discountType'],
+    name: 'promo-codes', model: PromoCodeModel, scope: 'tenant', searchFields: ['code', 'description'], filterFields: ['status', 'discountType'],
     create: z.object({
       code: s.toUpperCase().regex(/^[A-Z0-9_-]{3,30}$/), description: opt(s), discountType: z.enum(['percent', 'fixed']), value: z.number().min(0),
       maxDiscountMinor: opt(money), minOrderMinor: opt(money), appliesTo: opt(tags), newCustomersOnly: opt(z.boolean()),
@@ -237,7 +238,7 @@ export const resources: CrudResource[] = [
     beforeUpdate: (d) => checkPercent(d),
   },
   {
-    name: 'campaigns', model: CampaignModel, scope: 'tenant', permission: 'PROMOTION', searchFields: ['name', 'audience'], filterFields: ['status', 'objective'],
+    name: 'campaigns', model: CampaignModel, scope: 'tenant', searchFields: ['name', 'audience'], filterFields: ['status', 'objective'],
     create: z.object({
       name: s.min(2), objective: opt(z.enum(['welcome', 'first_consultation', 'festival', 'recharge', 'win_back', 'referral', 'astrologer_promotion', 'other'])),
       channels: opt(tags), audience: opt(s), promoCode: opt(s), startsAt: opt(dateTime), endsAt: opt(dateTime), budgetMinor: opt(money),
@@ -245,7 +246,7 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'cancellation-policies', model: CancellationPolicyModel, scope: 'tenant', permission: 'POLICY', searchFields: ['name'], filterFields: ['status'],
+    name: 'cancellation-policies', model: CancellationPolicyModel, scope: 'tenant', searchFields: ['name'], filterFields: ['status'],
     create: z.object({
       name: s.min(2), description: opt(s), appliesTo: opt(tags), freeCancellationMinutes: opt(z.number().int().min(0)),
       feeType: opt(z.enum(['none', 'percent', 'fixed'])), feeValue: opt(z.number().min(0)),
@@ -254,7 +255,7 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'loyalty-tiers', model: LoyaltyTierModel, scope: 'tenant', permission: 'PROMOTION', searchFields: ['name'], defaultSort: { order: 1 },
+    name: 'loyalty-tiers', model: LoyaltyTierModel, scope: 'tenant', searchFields: ['name'], defaultSort: { order: 1 },
     create: z.object({
       name: s.min(2), order: opt(z.number().int().min(1)), minPoints: opt(z.number().int().min(0)), earnRatePerHundredMinor: opt(z.number().min(0)),
       benefits: opt(tags), status: opt(z.enum(['active', 'inactive'])),
@@ -263,7 +264,7 @@ export const resources: CrudResource[] = [
 
   // ───────── Content ─────────
   {
-    name: 'horoscopes', model: HoroscopeModel, scope: 'tenant', permission: 'CONTENT', searchFields: ['signCode', 'date'], filterFields: ['status', 'period', 'signCode', 'language', 'date'],
+    name: 'horoscopes', model: HoroscopeModel, scope: 'tenant', searchFields: ['signCode', 'date'], filterFields: ['status', 'period', 'signCode', 'language', 'date'],
     defaultSort: { date: -1, signCode: 1 },
     create: z.object({
       signCode: s.toUpperCase(), period: opt(z.enum(['daily', 'weekly', 'monthly', 'yearly'])), date: isoDate, language: opt(s),
@@ -273,7 +274,7 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'banners', model: BannerModel, scope: 'tenant', permission: 'CONTENT', searchFields: ['title'], filterFields: ['status', 'placement'], defaultSort: { order: 1 },
+    name: 'banners', model: BannerModel, scope: 'tenant', searchFields: ['title'], filterFields: ['status', 'placement'], defaultSort: { order: 1 },
     create: z.object({
       title: s.min(2), subtitle: opt(s), imageUrl: opt(s), ctaLabel: opt(s), ctaUrl: opt(s),
       placement: opt(z.enum(['home_hero', 'home_strip', 'wallet', 'astrologers'])), order: opt(z.number().int()), language: opt(s),
@@ -281,15 +282,15 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'pages', model: ContentPageModel, scope: 'tenant', permission: 'CONTENT', searchFields: ['title', 'slug'], filterFields: ['status', 'language'],
+    name: 'pages', model: ContentPageModel, scope: 'tenant', searchFields: ['title', 'slug'], filterFields: ['status', 'language'],
     create: z.object({ slug: s.toLowerCase().regex(/^[a-z0-9-]+$/), title: s.min(2), language: opt(s), body: opt(s), seoTitle: opt(s), seoDescription: opt(s), status: opt(PUBLISH) }),
   },
   {
-    name: 'faqs', model: FaqModel, scope: 'tenant', permission: 'CONTENT', searchFields: ['question', 'answer'], filterFields: ['status', 'category', 'language'], defaultSort: { order: 1 },
+    name: 'faqs', model: FaqModel, scope: 'tenant', searchFields: ['question', 'answer'], filterFields: ['status', 'category', 'language'], defaultSort: { order: 1 },
     create: z.object({ question: s.min(5), answer: s.min(2), category: opt(s), language: opt(s), order: opt(z.number().int()), status: opt(PUBLISH) }),
   },
   {
-    name: 'notification-templates', model: NotificationTemplateModel, scope: 'tenant', permission: 'CONTENT', searchFields: ['code', 'name'], filterFields: ['status', 'channel', 'language'],
+    name: 'notification-templates', model: NotificationTemplateModel, scope: 'tenant', searchFields: ['code', 'name'], filterFields: ['status', 'channel', 'language'],
     create: z.object({
       code, name: s.min(2), channel: z.enum(['email', 'sms', 'whatsapp', 'push', 'in_app']), language: opt(s), subject: opt(s), body: s.min(2),
       version: opt(z.number().int().min(1)), status: opt(z.enum(['draft', 'pending_approval', 'active', 'retired'])),
@@ -298,7 +299,7 @@ export const resources: CrudResource[] = [
 
   // ───────── Support ─────────
   {
-    name: 'tickets', model: SupportTicketModel, scope: 'tenant', permission: 'SUPPORT', autoCode: { field: 'code', prefix: 'TKT' }, allowDelete: false,
+    name: 'tickets', model: SupportTicketModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'TKT' }, allowDelete: false,
     searchFields: ['code', 'subject', 'customerName'], filterFields: ['status', 'priority', 'category'], populate: [userRef],
     create: z.object({
       subject: s.min(3), userId: opt(objectId), customerName: opt(s), category: opt(z.enum(['payment', 'refund', 'consultation', 'account', 'privacy', 'technical', 'other'])),
@@ -307,6 +308,3 @@ export const resources: CrudResource[] = [
     }),
   },
 ];
-
-/** Permission modules derived from the registry (used by seeding). */
-export const PERMISSION_MODULES = [...new Set(['BIRTH_PROFILE', 'KUNDLI', ...resources.map((r) => r.permission)])];

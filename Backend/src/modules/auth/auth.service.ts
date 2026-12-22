@@ -3,6 +3,7 @@ import type { Types } from 'mongoose';
 import { UserModel } from '../users/user.model.js';
 import { nextCode } from '../users/counter.model.js';
 import { RoleModel } from '../roles/role.model.js';
+import { upgradeLegacy } from '../roles/permission-catalog.js';
 import { SessionModel } from './session.model.js';
 import { generateRefreshToken, hashToken, signAccessToken } from './token.service.js';
 import { AppError } from '../../shared/errors/AppError.js';
@@ -11,11 +12,16 @@ import type { LoginInput, RegisterInput } from './auth.validation.js';
 
 export type ClientMeta = { ip?: string; userAgent?: string; platform: 'web' | 'android' | 'ios' | 'admin' | 'api' };
 
-async function resolveRoles(roleIds: Types.ObjectId[]) {
-  const roles = await RoleModel.find({ _id: { $in: roleIds } }, { code: 1, permissionCodes: 1 }).lean();
+/** Customers and astrologers with no role assigned get their built-in role, so the app keeps working for them. */
+const DEFAULT_ROLE: Record<string, string> = { customer: 'CUSTOMER', astrologer: 'ASTROLOGER' };
+
+async function resolveRoles(user: { tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] }) {
+  const fields = { code: 1, app: 1, permissionCodes: 1 };
+  let roles = await RoleModel.find({ _id: { $in: user.roleIds } }, fields).lean();
+  if (!roles.length && DEFAULT_ROLE[user.userType]) roles = await RoleModel.find({ tenantId: user.tenantId, code: DEFAULT_ROLE[user.userType] }, fields).lean();
   return {
     roles: roles.map((r) => r.code),
-    permissions: [...new Set(roles.flatMap((r) => r.permissionCodes))],
+    permissions: [...new Set(roles.flatMap((r) => upgradeLegacy(r)))].sort(),
   };
 }
 
@@ -33,7 +39,7 @@ export async function issueTokens(
     platform: meta.platform,
     expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
   });
-  const { roles, permissions } = await resolveRoles(user.roleIds);
+  const { roles, permissions } = await resolveRoles(user);
   const accessToken = signAccessToken({
     userId: String(user._id),
     tenantId: String(user.tenantId),

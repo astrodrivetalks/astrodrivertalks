@@ -2,8 +2,11 @@
 let appPromise; // the Express app plus one MongoDB connection, reused while the instance is warm
 
 async function getApp() {
-  const [{ createApp }, { connectDatabase }] = await Promise.all([import('../dist/app.js'), import('../dist/config/database.js')]);
+  const [{ createApp }, { connectDatabase }, { syncPermissionCatalog }] = await Promise.all([
+    import('../dist/app.js'), import('../dist/config/database.js'), import('../dist/modules/roles/role.model.js'),
+  ]);
   await connectDatabase();
+  syncPermissionCatalog().catch((err) => console.error('Permission catalog sync failed:', err?.message));
   return createApp();
 }
 

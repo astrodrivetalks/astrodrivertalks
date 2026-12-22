@@ -66,24 +66,24 @@ export const HOUSES = [
   { number: 12, name: 'Vyaya (Loss)', significations: ['expenses', 'foreign lands', 'liberation'] },
 ];
 
-import { PERMISSION_MODULES } from '../modules/admin/resources.js';
+import { ALL_CODES, codes, keysOf } from '../modules/roles/permission-catalog.js';
 
-const ACTIONS = ['VIEW', 'CREATE', 'EDIT', 'DELETE'] as const;
-export const PERMISSIONS = PERMISSION_MODULES.flatMap((module) =>
-  ACTIONS.map((action) => ({ code: `${module}.${action}`, module, action })),
-);
+const R = ['SHOW', 'READ'] as const;
+const full = (...keys: string[]) => codes(keys);
+const read = (...keys: string[]) => codes(keys, [...R]);
+const ADMIN = keysOf('admin');
 
-const all = (...modules: string[]) => modules.flatMap((m) => ACTIONS.map((a) => `${m}.${a}`));
-const view = (...modules: string[]) => modules.map((m) => `${m}.VIEW`);
-
+/** Built-in ("normal") roles, seeded per tenant. Admins add custom roles in Roles & permissions. */
 export const TENANT_ROLES = [
-  // Tenant admins manage everything in their tenant except platform-level (TENANT) configuration.
-  { code: 'TENANT_ADMIN', name: 'Tenant Administrator', permissionCodes: PERMISSIONS.filter((p) => p.module !== 'TENANT').map((p) => p.code).concat(view('TENANT')) },
-  { code: 'OPERATIONS', name: 'Operations', permissionCodes: [...all('ASTROLOGER', 'CONSULTATION', 'SUPPORT', 'CATALOG'), ...view('USER', 'PAYMENT', 'REFUND')] },
-  { code: 'FINANCE', name: 'Finance', permissionCodes: [...all('PAYMENT', 'REFUND', 'PAYOUT', 'TAX'), ...view('CONSULTATION', 'USER', 'AUDIT')] },
-  { code: 'CONTENT_EDITOR', name: 'Content Editor', permissionCodes: [...all('CONTENT', 'PROMOTION'), ...view('ASTROLOGER')] },
-  { code: 'SUPPORT_AGENT', name: 'Support Agent', permissionCodes: [...all('SUPPORT'), ...view('USER', 'CONSULTATION', 'PAYMENT', 'REFUND')] },
-  { code: 'AUDITOR', name: 'Auditor (read-only)', permissionCodes: PERMISSIONS.filter((p) => p.action === 'VIEW').map((p) => p.code) },
-  { code: 'ASTROLOGER', name: 'Astrologer', permissionCodes: [...view('CONSULTATION', 'CONTENT')] },
-  { code: 'CUSTOMER', name: 'Customer', permissionCodes: [...all('BIRTH_PROFILE'), 'KUNDLI.VIEW', 'KUNDLI.CREATE'] },
+  // Tenant admins manage everything in their tenant; platform settings stay with the Super Admin.
+  { code: 'TENANT_ADMIN', name: 'Tenant Administrator', app: 'admin', description: 'Full access to this business', permissionCodes: full(...ADMIN) },
+  { code: 'OPERATIONS', name: 'Operations', app: 'admin', description: 'Astrologers, bookings and support', permissionCodes: [...read('DASHBOARD'), ...full('ASTROLOGERS', 'CONSULTATIONS', 'REVIEWS', 'TICKETS', 'SERVICES'), ...read('USERS', 'TRANSACTIONS', 'REFUNDS')] },
+  { code: 'FINANCE', name: 'Finance', app: 'admin', description: 'Payments, refunds, payouts and tax', permissionCodes: [...read('DASHBOARD'), ...full('TRANSACTIONS', 'WALLETS', 'WALLET_LEDGER', 'REFUNDS', 'PAYOUTS', 'PAYMENT_PROVIDERS', 'TAX_RULES'), ...read('CONSULTATIONS', 'USERS', 'AUDIT_LOGS')] },
+  { code: 'CONTENT_EDITOR', name: 'Content Editor', app: 'admin', description: 'Content and promotions', permissionCodes: [...read('DASHBOARD'), ...full('HOROSCOPES', 'BANNERS', 'PAGES', 'FAQS', 'NOTIFICATION_TEMPLATES', 'PROMO_CODES', 'CAMPAIGNS', 'LOYALTY_TIERS'), ...read('ASTROLOGERS')] },
+  { code: 'SUPPORT_AGENT', name: 'Support Agent', app: 'admin', description: 'Support tickets with read access to customers', permissionCodes: [...read('DASHBOARD'), ...full('TICKETS'), ...read('USERS', 'CONSULTATIONS', 'TRANSACTIONS', 'REFUNDS')] },
+  { code: 'AUDITOR', name: 'Auditor (read-only)', app: 'admin', description: 'Sees everything, changes nothing', permissionCodes: read(...ADMIN) },
+  { code: 'ASTROLOGER', name: 'Astrologer', app: 'app', description: 'Astrologer account on the website and app', permissionCodes: full(...keysOf('app')) },
+  { code: 'CUSTOMER', name: 'Customer', app: 'app', description: 'Customer account on the website and app', permissionCodes: full(...keysOf('app')) },
 ];
+
+export { ALL_CODES };

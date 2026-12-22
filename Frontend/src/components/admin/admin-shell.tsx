@@ -7,6 +7,7 @@ import { RequireUser, useSession } from '@/components/session/session-provider';
 import { useApi } from '@/lib/api/use-api';
 import { Avatar } from '@/components/ui';
 import { Sidebar } from './sidebar';
+import { can } from '@/lib/permissions';
 
 interface Counts { astrologers: { kycPending: number; online: number }; refunds: { pendingCount: number }; support: { openTickets: number } }
 
@@ -16,12 +17,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
 function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
   const { signOut } = useSession();
-  const stats = useApi<Counts>('/admin/dashboard').data;
+  const stats = useApi<Counts>(can(user, 'DASHBOARD', 'READ') ? '/admin/dashboard' : null).data;
   const alerts = (stats?.astrologers.kycPending ?? 0) + (stats?.refunds.pendingCount ?? 0) + (stats?.support.openTickets ?? 0);
 
   return (
     <div className="flex min-h-screen bg-fundo font-ui">
-      <Sidebar isSuperAdmin={user.userType === 'super_admin'} />
+      <Sidebar user={user} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-16 items-center justify-end gap-5 border-b border-line bg-primary-50/90 px-8 backdrop-blur">
           {stats && (

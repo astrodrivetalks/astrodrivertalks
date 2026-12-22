@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { getResource, type ResourceConfig } from '@/lib/admin/resources';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import type { Paged } from '@/lib/api/errors';
-import { Alert, ButtonLink, Card, EmptyState, Skeleton } from '@/components/ui';
+import { Alert, Card, EmptyState, Skeleton } from '@/components/ui';
 import { Cell } from '@/components/admin/cell';
+import { NewButton } from '@/components/admin/new-button';
 import { humanize } from '@/lib/format';
 
 type SP = Record<string, string | string[] | undefined>;
@@ -66,7 +67,7 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
 
         {data.items.length === 0 ? (
           <EmptyState title={`No ${r.label.toLowerCase()} found`} description="Try a different search or filter."
-            action={r.canCreate !== false && r.fields ? <ButtonLink href={`/admin/${r.slug}/new`} size="sm"><Plus size={16} /> New {r.singular.toLowerCase()}</ButtonLink> : undefined} />
+            action={<NewButton slug={r.slug} size="sm" />} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

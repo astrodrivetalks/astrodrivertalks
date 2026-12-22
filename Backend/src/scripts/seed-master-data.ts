@@ -2,9 +2,10 @@ import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { env } from '../config/environment.js';
 import { logger } from '../config/logger.js';
 import { TenantModel } from '../modules/tenants/tenant.model.js';
-import { PermissionModel, RoleModel } from '../modules/roles/role.model.js';
+import { RoleModel, syncPermissionCatalog } from '../modules/roles/role.model.js';
+import { upgradeLegacy } from '../modules/roles/permission-catalog.js';
 import { HouseModel, NakshatraModel, PlanetModel, ZodiacSignModel } from '../modules/astrology-master/master.models.js';
-import { HOUSES, NAKSHATRAS, PERMISSIONS, PLANETS, TENANT_ROLES, ZODIAC_SIGNS } from './seed-data.js';
+import { ALL_CODES, HOUSES, NAKSHATRAS, PLANETS, TENANT_ROLES, ZODIAC_SIGNS } from './seed-data.js';
 
 // Idempotent: safe to run repeatedly (upserts by stable code).
 const upsert = <T extends Record<string, unknown>>(docs: T[], key: keyof T) =>
@@ -25,8 +26,8 @@ await NakshatraModel.bulkWrite(upsert(
   'code',
 ));
 await HouseModel.bulkWrite(upsert(HOUSES.map((h) => ({ ...h, translations: { en: h.name } })), 'number'));
-await PermissionModel.bulkWrite(upsert(PERMISSIONS, 'code'));
-logger.info('Master data and permissions seeded');
+await syncPermissionCatalog();
+logger.info('Master data and permission modules seeded');
 
 const tenant = await TenantModel.findOneAndUpdate(
   { slug: env.DEFAULT_TENANT_SLUG },
@@ -38,7 +39,7 @@ await RoleModel.bulkWrite([
   {
     updateOne: {
       filter: { tenantId: null, code: 'SUPER_ADMIN' },
-      update: { $set: { name: 'Super Administrator', scope: 'platform', isSystem: true, permissionCodes: PERMISSIONS.map((p) => p.code) } },
+      update: { $set: { name: 'Super Administrator', scope: 'platform', isSystem: true, permissionCodes: ALL_CODES } },
       upsert: true,
     },
   },
@@ -51,5 +52,15 @@ await RoleModel.bulkWrite([
   })),
 ]);
 logger.info({ tenant: tenant.slug }, 'Default tenant and roles seeded');
+
+// Custom roles saved with the old MODULE.VIEW / CREATE / EDIT codes → per-menu SHOW / READ / WRITE / DELETE.
+let upgraded = 0;
+for (const role of await RoleModel.find({ isSystem: false }).lean()) {
+  const next = upgradeLegacy(role);
+  if (next === role.permissionCodes) continue;
+  await RoleModel.updateOne({ _id: role._id }, { $set: { permissionCodes: next, app: role.app ?? 'admin' } });
+  upgraded++;
+}
+logger.info({ upgraded }, 'Custom roles upgraded to module permissions');
 
 await disconnectDatabase();

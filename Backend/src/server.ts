@@ -2,9 +2,11 @@ import { env } from './config/environment.js';
 import { logger } from './config/logger.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { createApp } from './app.js';
+import { syncPermissionCatalog } from './modules/roles/role.model.js';
 
 async function main() {
   await connectDatabase();
+  syncPermissionCatalog().catch((err) => logger.error({ err }, 'Permission catalog sync failed'));
   const server = createApp().listen(env.PORT, () => {
     logger.info(`API listening on http://localhost:${env.PORT}${env.API_PREFIX || '/'}`);
   });

@@ -6,6 +6,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, flatten } from '../utils/flatten.js';
 import { audit } from '../../modules/audit/audit.model.js';
 import { nextCode } from '../../modules/users/counter.model.js';
+import { moduleKey, type Action } from '../../modules/roles/permission-catalog.js';
 
 export interface CrudResource {
   /** URL segment, e.g. "astrologers" */
@@ -14,8 +15,6 @@ export interface CrudResource {
   model: Model<any>;
   /** tenant = rows belong to the request tenant; platform = global rows managed by Super Admin */
   scope: 'tenant' | 'platform';
-  /** Permission module code, e.g. ASTROLOGER → ASTROLOGER.VIEW / CREATE / EDIT / DELETE */
-  permission: string;
   create: z.ZodObject;
   update?: z.ZodType;
   searchFields?: string[];
@@ -32,6 +31,8 @@ export interface CrudResource {
   populate?: { path: string; select: string }[];
   beforeCreate?: (data: Record<string, unknown>, req: Request) => Promise<Record<string, unknown>> | Record<string, unknown>;
   beforeUpdate?: (data: Record<string, unknown>, req: Request) => Promise<Record<string, unknown>> | Record<string, unknown>;
+  /** Throw to stop a delete (e.g. a role that is still assigned). */
+  beforeDelete?: (id: string, req: Request) => Promise<void>;
   projection?: string;
 }
 
@@ -42,17 +43,18 @@ const listQuery = z.object({
   sort: z.string().regex(/^-?[A-Za-z0-9_.]+$/).optional(),
 });
 
-function can(req: Request, permission: string, action: string, scope: CrudResource['scope']) {
+/** Permission check: `<MODULE>.<ACTION>`, where the module is the resource name, e.g. promo-codes → PROMO_CODES.WRITE. */
+function can(req: Request, r: CrudResource, action: Action) {
   const auth = req.auth!;
   if (auth.userType === 'super_admin') return true;
-  if (scope === 'platform' && action !== 'VIEW') return false; // global data is Super Admin-only to change
-  return auth.permissions.includes(`${permission}.${action}`);
+  if (r.scope === 'platform') return false; // global data is Super Admin-only
+  return auth.permissions.includes(`${moduleKey(r.name)}.${action}`);
 }
 
 const guard =
-  (r: CrudResource, action: string): RequestHandler =>
+  (r: CrudResource, action: Action): RequestHandler =>
   (req, _res, next) =>
-    can(req, r.permission, action, r.scope) ? next() : next(AppError.forbidden());
+    can(req, r, action) ? next() : next(AppError.forbidden(`You don't have ${action.toLowerCase()} permission for ${r.name.replace(/-/g, ' ')}`));
 
 export function crudRouter(r: CrudResource) {
   const router = Router();
@@ -64,7 +66,7 @@ export function crudRouter(r: CrudResource) {
     return q;
   };
 
-  router.get('/', guard(r, 'VIEW'), asyncHandler(async (req, res) => {
+  router.get('/', guard(r, 'READ'), asyncHandler(async (req, res) => {
     const parsed = listQuery.safeParse(req.query);
     if (!parsed.success) throw AppError.badRequest('Invalid query', z.flattenError(parsed.error).fieldErrors);
     const { page = 1, limit = 20, q, sort } = parsed.data;
@@ -87,7 +89,7 @@ export function crudRouter(r: CrudResource) {
     res.json({ success: true, data: { items, total, page, limit } });
   }));
 
-  router.get('/:id', guard(r, 'VIEW'), asyncHandler(async (req, res) => {
+  router.get('/:id', guard(r, 'READ'), asyncHandler(async (req, res) => {
     const doc = await withPopulate(r.model.findOne({ _id: req.params.id, ...scopeFilter(req) }, r.projection)).lean();
     if (!doc) throw AppError.notFound();
     res.json({ success: true, data: doc });
@@ -95,7 +97,7 @@ export function crudRouter(r: CrudResource) {
 
   if (r.readOnly) return router;
 
-  if (r.allowCreate !== false) router.post('/', guard(r, 'CREATE'), asyncHandler(async (req, res) => {
+  if (r.allowCreate !== false) router.post('/', guard(r, 'WRITE'), asyncHandler(async (req, res) => {
     const parsed = r.create.safeParse(req.body);
     if (!parsed.success) throw AppError.badRequest('Validation failed', z.flattenError(parsed.error).fieldErrors);
     let data: Record<string, unknown> = { ...parsed.data, ...scopeFilter(req) };
@@ -112,7 +114,7 @@ export function crudRouter(r: CrudResource) {
     res.status(201).json({ success: true, data: doc.toJSON() });
   }));
 
-  router.patch('/:id', guard(r, 'EDIT'), asyncHandler(async (req, res) => {
+  router.patch('/:id', guard(r, 'WRITE'), asyncHandler(async (req, res) => {
     const parsed = updateSchema.safeParse(req.body);
     if (!parsed.success) throw AppError.badRequest('Validation failed', z.flattenError(parsed.error).fieldErrors);
     let data = parsed.data as Record<string, unknown>;
@@ -135,6 +137,7 @@ export function crudRouter(r: CrudResource) {
 
   if (r.allowDelete !== false) {
     router.delete('/:id', guard(r, 'DELETE'), asyncHandler(async (req, res) => {
+      if (r.beforeDelete) await r.beforeDelete(String(req.params.id), req);
       const doc = await r.model.findOneAndDelete({ _id: req.params.id, ...scopeFilter(req) });
       if (!doc) throw AppError.notFound();
       audit({

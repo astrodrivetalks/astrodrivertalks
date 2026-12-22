@@ -430,8 +430,12 @@ export const RESOURCES: ResourceConfig[] = [
   },
   {
     slug: 'roles', api: 'roles', label: 'Roles & permissions', singular: 'Role', group: 'Access', icon: 'ShieldCheck',
-    description: 'Role-based access control. Permission codes look like MODULE.ACTION.', titleKey: 'name',
-    columns: [{ key: 'name', label: 'Role', type: 'strong' }, { key: 'code', label: 'Code', type: 'mono' }, { key: 'permissionCodes', label: 'Permissions', type: 'tags' }, { key: 'isSystem', label: 'System', type: 'boolean' }],
+    description: 'Built-in and custom roles. Each role sets Show, Read, Write and Delete for every menu.', titleKey: 'name', searchPlaceholder: 'Search role name or code',
+    columns: [
+      { key: 'name', label: 'Role', type: 'strong' }, { key: 'code', label: 'Code', type: 'mono' }, { key: 'app', label: 'Applies to', type: 'status' },
+      { key: 'isSystem', label: 'Built-in', type: 'boolean' }, { key: 'description', label: 'Description' }, { key: 'updatedAt', label: 'Updated', type: 'date' },
+    ],
+    filters: [{ key: 'app', label: 'Applies to', options: ['admin', 'app'] }, { key: 'isSystem', label: 'Built-in', options: ['true', 'false'] }],
     fields: [
       { name: 'code', label: 'Code', type: 'text', required: true, createOnly: true }, { name: 'name', label: 'Name', type: 'text', required: true },
       { name: 'description', label: 'Description', type: 'text', wide: true },

@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { Plus } from 'lucide-react';
 import { getResource } from '@/lib/admin/resources';
-import { ButtonLink, Card, Skeleton } from '@/components/ui';
+import { Card, Skeleton } from '@/components/ui';
+import { NewButton } from '@/components/admin/new-button';
 import { PageHeader } from '@/components/admin/page-header';
 import { ResourceTable } from './table';
 
@@ -16,7 +16,7 @@ async function Page({ params }: { params: Promise<{ resource: string }> }) {
         title={r.label}
         description={r.description}
         crumbs={[{ label: 'Admin', href: '/admin' }, { label: r.group }, { label: r.label }]}
-        actions={r.canCreate !== false && r.fields ? <ButtonLink href={`/admin/${r.slug}/new`}><Plus size={18} /> New {r.singular.toLowerCase()}</ButtonLink> : undefined}
+        actions={<NewButton slug={r.slug} />}
       />
       <Suspense fallback={<Card className="p-4"><Skeleton className="mb-3 h-10" />{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="mb-2 h-12" />)}</Card>}>
         <ResourceTable slug={r.slug} />

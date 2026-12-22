@@ -13,6 +13,9 @@ import { useRefOptions, type RefOptions } from '@/components/admin/ref-options';
 import { Cell, getPath } from '@/components/admin/cell';
 import { TicketThread } from '@/components/admin/ticket-thread';
 import { formatDateTime } from '@/lib/format';
+import { can, moduleKey } from '@/lib/permissions';
+import { useSession } from '@/components/session/session-provider';
+import { RoleEditView } from '@/components/admin/role-editor';
 
 function Summary({ r, record }: { r: ResourceConfig; record: Record<string, unknown> }) {
   return (
@@ -34,21 +37,28 @@ function Summary({ r, record }: { r: ResourceConfig; record: Record<string, unkn
 }
 
 export function EditView({ slug, id }: { slug: string; id: string }) {
+  if (slug === 'roles') return <RoleEditView id={id} />;
+  return <GenericEditView slug={slug} id={id} />;
+}
+
+function GenericEditView({ slug, id }: { slug: string; id: string }) {
   const r = getResource(slug)!;
+  const { user } = useSession();
   const replied = useSearchParams().get('replied');
   const q = useApi<Record<string, unknown>>(`/admin/${r.api}/${id}`);
-  const editable = !!r.fields && r.canEdit !== false;
+  const editable = !!r.fields && r.canEdit !== false && can(user, moduleKey(r.api), 'WRITE');
+  const deletable = r.canDelete !== false && can(user, moduleKey(r.api), 'DELETE');
   const refOptions = useRefOptions(editable ? r.fields : undefined);
   const notFound = <Card><EmptyState title={`${r.singular} not found`} description="It may have been deleted." /></Card>;
   if (q.error?.status === 400) return notFound;
   return (
     <QueryView q={{ ...q, data: q.data && refOptions ? q.data : undefined }} skeleton={<Skeleton className="h-[480px]" />} notFound={notFound}>
-      {(record) => <Edit r={r} id={id} record={record} editable={editable} refOptions={refOptions!} replied={!!replied} />}
+      {(record) => <Edit r={r} id={id} record={record} editable={editable} deletable={deletable} refOptions={refOptions!} replied={!!replied} />}
     </QueryView>
   );
 }
 
-function Edit({ r, id, record, editable, refOptions, replied }: { r: ResourceConfig; id: string; record: Record<string, unknown>; editable: boolean; refOptions: RefOptions; replied: boolean }) {
+function Edit({ r, id, record, editable, deletable, refOptions, replied }: { r: ResourceConfig; id: string; record: Record<string, unknown>; editable: boolean; deletable: boolean; refOptions: RefOptions; replied: boolean }) {
   const title = String(getPath(record, r.titleKey) ?? r.singular);
 
   return (
@@ -73,7 +83,7 @@ function Edit({ r, id, record, editable, refOptions, replied }: { r: ResourceCon
         </div>
         <div className="space-y-6">
           <Summary r={r} record={record} />
-          {r.canDelete !== false && editable && (
+          {deletable && !!r.fields && (
             <Card className="p-6">
               <h2 className="mb-2 text-sm font-semibold text-ink-900">Delete {r.singular.toLowerCase()}</h2>
               <p className="mb-4 text-sm text-ink-600">This permanently removes the record. It is recorded in the audit log.</p>

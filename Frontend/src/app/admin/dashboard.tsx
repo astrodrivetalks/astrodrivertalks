@@ -8,6 +8,9 @@ import { useApi } from '@/lib/api/use-api';
 import type { CurrentUser } from '@/lib/auth';
 import { Avatar, Card, Skeleton, StatusBadge, Stars } from '@/components/ui';
 import { formatDateTime, formatMoney, humanize } from '@/lib/format';
+import { can, moduleKey } from '@/lib/permissions';
+import { GROUP_ORDER, RESOURCES } from '@/lib/admin/resources';
+import { ICONS } from '@/components/admin/icons';
 
 type Bucket = { count: number; amountMinor: number };
 interface DashboardData {
@@ -44,8 +47,43 @@ const SKELETON = <div className="space-y-6"><Skeleton className="h-16 w-80" /><S
 
 export function Dashboard() {
   const { user } = useSession();
-  const q = useApi<DashboardData>('/admin/dashboard');
+  const allowed = can(user, 'DASHBOARD', 'READ');
+  const q = useApi<DashboardData>(allowed ? '/admin/dashboard' : null);
+  if (!allowed) return <Welcome user={user} />;
   return <QueryView q={q} skeleton={SKELETON}>{(d) => <Content d={d} user={user} />}</QueryView>;
+}
+
+/** Home for a role without dashboard access: links to the menus it can open. */
+function Welcome({ user }: { user: CurrentUser | null }) {
+  const items = RESOURCES.filter((r) => !r.superAdminOnly && can(user, moduleKey(r.api), 'SHOW'))
+    .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-ui text-3xl font-semibold tracking-tight text-ink-900">Welcome, {user?.name.split(' ')[0]}</h1>
+        <p className="mt-1 text-sm text-ink-600">Your role gives you access to these sections.</p>
+      </div>
+      {items.length === 0 ? (
+        <Card className="p-8 text-center text-sm text-ink-600">Your role doesn&apos;t include any admin sections yet. Ask an administrator to update it.</Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((r) => {
+            const Icon = ICONS[r.icon];
+            return (
+              <Link key={r.slug} href={`/admin/${r.slug}`} className="group flex items-start gap-4 rounded-[var(--radius-card)] border border-line bg-surface p-5 hover:border-ink-900">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-ink-900">{Icon && <Icon size={18} aria-hidden />}</span>
+                <span className="min-w-0">
+                  <span className="block font-semibold text-ink-900">{r.label}</span>
+                  <span className="block text-xs text-ink-600">{r.group} · {r.description}</span>
+                </span>
+                <ChevronRight size={16} className="ml-auto mt-1 shrink-0 text-ink-400 group-hover:text-ink-900" aria-hidden />
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {

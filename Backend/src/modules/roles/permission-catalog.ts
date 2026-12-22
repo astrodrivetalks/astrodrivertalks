@@ -1,0 +1,157 @@
+/**
+ * Permission catalog: every menu module a role can be granted, grouped like the menus.
+ *
+ * A permission code is `<MODULE>.<ACTION>`, e.g. `ASTROLOGERS.WRITE`.
+ *   SHOW   – the module appears in the menu
+ *   READ   – list and open records          (GET)
+ *   WRITE  – create and edit records         (POST / PATCH)
+ *   DELETE – delete records                  (DELETE)
+ * READ, WRITE and DELETE need SHOW; WRITE and DELETE also need READ (you can't edit what you can't open).
+ *
+ * The catalog is synced to the `permission_modules` collection on startup, and the role editor reads it from there.
+ */
+
+export const ACTIONS = ['SHOW', 'READ', 'WRITE', 'DELETE'] as const;
+export type Action = (typeof ACTIONS)[number];
+
+/** admin = the admin panel menus; app = the customer / astrologer website and mobile app. */
+export const ROLE_APPS = ['admin', 'app'] as const;
+export type RoleApp = (typeof ROLE_APPS)[number];
+
+export interface ModuleDef {
+  key: string;
+  app: RoleApp;
+  group: string;
+  groupOrder: number;
+  order: number;
+  label: string;
+  icon: string;
+  description: string;
+  actions: Action[];
+}
+
+const ALL: Action[] = ['SHOW', 'READ', 'WRITE', 'DELETE'];
+const NO_DELETE: Action[] = ['SHOW', 'READ', 'WRITE'];
+const READ_ONLY: Action[] = ['SHOW', 'READ'];
+
+/** URL segment of an admin resource → module key, e.g. promo-codes → PROMO_CODES. */
+export const moduleKey = (resourceName: string) => resourceName.toUpperCase().replace(/-/g, '_');
+
+type Row = [key: string, label: string, icon: string, actions: Action[], description: string];
+const GROUPS: { app: RoleApp; group: string; rows: Row[] }[] = [
+  { app: 'admin', group: 'Overview', rows: [['DASHBOARD', 'Dashboard', 'LayoutDashboard', READ_ONLY, 'Key numbers and items that need attention']] },
+  {
+    app: 'admin', group: 'Operations', rows: [
+      ['CONSULTATIONS', 'Consultations', 'MessagesSquare', NO_DELETE, 'Chat, audio and video sessions'],
+      ['ASTROLOGERS', 'Astrologers', 'Sparkles', ALL, 'Profiles, KYC, rates and availability'],
+      ['REVIEWS', 'Reviews', 'Star', ALL, 'Customer ratings and moderation'],
+      ['TICKETS', 'Support tickets', 'LifeBuoy', NO_DELETE, 'Customer support conversations'],
+    ],
+  },
+  {
+    app: 'admin', group: 'Finance', rows: [
+      ['TRANSACTIONS', 'Transactions', 'ArrowLeftRight', ['SHOW', 'READ', 'WRITE'], 'Payments and their status'],
+      ['WALLETS', 'Wallets', 'Wallet', READ_ONLY, 'Customer wallet balances'],
+      ['WALLET_LEDGER', 'Wallet ledger', 'BookOpenText', READ_ONLY, 'Every credit and debit'],
+      ['REFUNDS', 'Refunds', 'Undo2', NO_DELETE, 'Refund requests and approvals'],
+      ['PAYOUTS', 'Astrologer payouts', 'Banknote', NO_DELETE, 'Settlements to astrologers'],
+      ['PAYMENT_PROVIDERS', 'Payment providers', 'CreditCard', ALL, 'Gateways and routing'],
+      ['TAX_RULES', 'Tax rules', 'Receipt', ALL, 'GST / VAT rates by country'],
+    ],
+  },
+  {
+    app: 'admin', group: 'Growth', rows: [
+      ['PROMO_CODES', 'Promo codes', 'TicketPercent', ALL, 'Discount codes'],
+      ['CAMPAIGNS', 'Campaigns', 'Megaphone', ALL, 'Marketing campaigns'],
+      ['CANCELLATION_POLICIES', 'Cancellation policies', 'CalendarX', ALL, 'Fees and refund rules'],
+      ['LOYALTY_TIERS', 'Loyalty tiers', 'Crown', ALL, 'Points and benefits'],
+      ['SERVICES', 'Services & pricing', 'ShoppingBag', ALL, 'Reports, kundli and other services'],
+    ],
+  },
+  {
+    app: 'admin', group: 'Content', rows: [
+      ['HOROSCOPES', 'Horoscopes', 'Sun', ALL, 'Daily, weekly and monthly horoscopes'],
+      ['BANNERS', 'Banners', 'Image', ALL, 'Home page and app banners'],
+      ['PAGES', 'CMS pages', 'FileText', ALL, 'About, terms, privacy …'],
+      ['FAQS', 'FAQs', 'CircleHelp', ALL, 'Questions and answers'],
+      ['NOTIFICATION_TEMPLATES', 'Notification templates', 'BellRing', ALL, 'Email, SMS, WhatsApp and push'],
+    ],
+  },
+  {
+    app: 'admin', group: 'Access', rows: [
+      ['USERS', 'Customers & staff', 'UserCog', NO_DELETE, 'Customer, staff and admin accounts'],
+      ['ROLES', 'Roles & permissions', 'ShieldCheck', ALL, 'Who can see and change what'],
+      ['AUDIT_LOGS', 'Audit logs', 'History', READ_ONLY, 'Who changed what, and when'],
+    ],
+  },
+  {
+    app: 'app', group: 'My account', rows: [
+      ['APP_WALLET', 'Wallet', 'Wallet', NO_DELETE, 'Balance, history and recharge'],
+      ['APP_CONSULTATIONS', 'Consultations', 'CalendarClock', NO_DELETE, 'Book, cancel and review sessions'],
+      ['APP_BIRTH_PROFILES', 'Birth profiles', 'Orbit', ALL, 'Saved birth details for charts'],
+      ['APP_SUPPORT', 'Support', 'LifeBuoy', NO_DELETE, 'Help tickets and replies'],
+    ],
+  },
+];
+
+export const MODULES: ModuleDef[] = GROUPS.flatMap((g, gi) =>
+  g.rows.map(([key, label, icon, actions, description], i) => ({ key, app: g.app, group: g.group, groupOrder: gi + 1, order: i + 1, label, icon, description, actions })),
+);
+const BY_KEY = new Map(MODULES.map((m) => [m.key, m]));
+
+/** Every valid permission code, e.g. for the Super Admin role. */
+export const ALL_CODES = MODULES.flatMap((m) => m.actions.map((a) => `${m.key}.${a}`));
+
+export const codes = (keys: string[], actions: Action[] = ALL) =>
+  keys.flatMap((k) => (BY_KEY.get(k)?.actions ?? []).filter((a) => actions.includes(a)).map((a) => `${k}.${a}`));
+export const keysOf = (app: RoleApp) => MODULES.filter((m) => m.app === app).map((m) => m.key);
+
+/**
+ * Keeps only codes that exist for the role's app and applies the dependency rules
+ * (no READ/WRITE/DELETE without SHOW; WRITE/DELETE turn READ on).
+ */
+export function normalizePermissions(input: string[], app: RoleApp): string[] {
+  const granted = new Map<string, Set<Action>>();
+  for (const raw of input) {
+    const [key, action] = raw.trim().toUpperCase().split('.') as [string, Action];
+    const m = BY_KEY.get(key);
+    if (!m || m.app !== app || !m.actions.includes(action)) continue;
+    if (!granted.has(key)) granted.set(key, new Set());
+    granted.get(key)!.add(action);
+  }
+  const out: string[] = [];
+  for (const [key, set] of granted) {
+    if (!set.has('SHOW')) continue;
+    if ((set.has('WRITE') || set.has('DELETE')) && BY_KEY.get(key)!.actions.includes('READ')) set.add('READ');
+    for (const a of ACTIONS) if (set.has(a)) out.push(`${key}.${a}`);
+  }
+  return out.sort();
+}
+
+// ───────── Legacy codes (MODULE.VIEW / CREATE / EDIT / DELETE, one code shared by several menus) ─────────
+
+const LEGACY_MODULES: Record<string, string[]> = {
+  USER: ['USERS'], ROLE: ['ROLES'], AUDIT: ['AUDIT_LOGS'], ASTROLOGER: ['ASTROLOGERS'], CATALOG: ['SERVICES'],
+  CONSULTATION: ['CONSULTATIONS', 'REVIEWS'], PAYMENT: ['TRANSACTIONS', 'WALLETS', 'WALLET_LEDGER', 'PAYMENT_PROVIDERS'],
+  REFUND: ['REFUNDS'], PAYOUT: ['PAYOUTS'], TAX: ['TAX_RULES'], PROMOTION: ['PROMO_CODES', 'CAMPAIGNS', 'LOYALTY_TIERS'],
+  POLICY: ['CANCELLATION_POLICIES'], CONTENT: ['HOROSCOPES', 'BANNERS', 'PAGES', 'FAQS', 'NOTIFICATION_TEMPLATES'],
+  SUPPORT: ['TICKETS'], BIRTH_PROFILE: ['APP_BIRTH_PROFILES'],
+};
+const LEGACY_ACTIONS: Record<string, Action[]> = { VIEW: ['SHOW', 'READ'], CREATE: ['SHOW', 'READ', 'WRITE'], EDIT: ['SHOW', 'READ', 'WRITE'], DELETE: ['SHOW', 'READ', 'DELETE'] };
+const LEGACY_APP_ROLES = ['CUSTOMER', 'ASTROLOGER'];
+
+export const isLegacy = (list: string[]) => list.some((c) => /\.(VIEW|CREATE|EDIT)$/.test(c) || LEGACY_MODULES[c.split('.')[0]!] !== undefined);
+
+/** Converts a role saved before module permissions existed. Roles saved since are returned unchanged. */
+export function upgradeLegacy(role: { code: string; app?: string | null; permissionCodes: string[] }): string[] {
+  if (!isLegacy(role.permissionCodes)) return role.permissionCodes;
+  const out = new Set<string>();
+  for (const c of role.permissionCodes) {
+    const [mod, act] = c.split('.') as [string, string];
+    for (const key of LEGACY_MODULES[mod] ?? []) for (const a of LEGACY_ACTIONS[act] ?? []) if (BY_KEY.get(key)?.actions.includes(a)) out.add(`${key}.${a}`);
+  }
+  if ([...out].some((c) => !c.startsWith('APP_'))) codes(['DASHBOARD']).forEach((c) => out.add(c));
+  // The old customer / astrologer roles had no wallet, booking or support codes — those routes were open to them.
+  if (role.app === 'app' || LEGACY_APP_ROLES.includes(role.code)) codes(keysOf('app')).forEach((c) => out.add(c));
+  return [...out].sort();
+}
