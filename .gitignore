@@ -14,3 +14,7 @@ coverage/
 # OS / editor
 .DS_Store
 *.log
+
+# Service-account / private key files
+*firebase-adminsdk*.json
+*service-account*.json

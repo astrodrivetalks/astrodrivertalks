@@ -10,8 +10,8 @@ import { Field, FormMessage, inputCls } from '@/components/ui/form';
 
 type Method = 'phone' | 'email';
 const COUNTRIES = [
-  { code: '+91', label: 'India +91' }, { code: '+94', label: 'Sri Lanka +94' }, { code: '+65', label: 'Singapore +65' },
-  { code: '+60', label: 'Malaysia +60' }, { code: '+971', label: 'UAE +971' }, { code: '+44', label: 'UK +44' }, { code: '+1', label: 'US/Canada +1' },
+  { code: '+91', label: '🇮🇳 +91' }, { code: '+94', label: '🇱🇰 +94' }, { code: '+65', label: '🇸🇬 +65' },
+  { code: '+60', label: '🇲🇾 +60' }, { code: '+971', label: '🇦🇪 +971' }, { code: '+44', label: '🇬🇧 +44' }, { code: '+1', label: '🇺🇸 +1' },
 ];
 
 const FIREBASE_ERRORS: Record<string, string> = {
@@ -25,6 +25,9 @@ const FIREBASE_ERRORS: Record<string, string> = {
   'auth/operation-not-allowed': 'Phone sign-in is not enabled for this app yet.',
   'auth/network-request-failed': 'Network error. Check your connection.',
 };
+/** Field look without the width/margin of inputCls, for side-by-side fields. */
+const fieldBase = 'rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:ring-2 focus:ring-primary-300 focus:outline-none';
+
 const fbMessage = (e: unknown) => FIREBASE_ERRORS[(e as { code?: string })?.code ?? ''] ?? 'Something went wrong. Please try again.';
 
 export function OtpSignIn({ next = '', askName = false }: { next?: string; askName?: boolean }) {
@@ -150,12 +153,12 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
           {step === 'enter' ? (
             method === 'phone' ? (
               <Field id="otp-phone" label="Mobile number">
-                <div className="flex gap-2">
+                <div className="mt-1.5 flex gap-2">
                   <label htmlFor="otp-country" className="sr-only">Country code</label>
-                  <select id="otp-country" value={country} onChange={(e) => setCountry(e.target.value)} className={cx(inputCls, 'w-36 shrink-0')}>
+                  <select id="otp-country" value={country} onChange={(e) => setCountry(e.target.value)} className={cx(fieldBase, 'w-[7.5rem] shrink-0 pr-8')}>
                     {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
                   </select>
-                  <input id="otp-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} />
+                  <input id="otp-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} className={cx(fieldBase, 'min-w-0 flex-1')} />
                 </div>
               </Field>
             ) : (
