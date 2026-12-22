@@ -1,0 +1,105 @@
+import argon2 from 'argon2';
+import type { Types } from 'mongoose';
+import { UserModel } from '../users/user.model.js';
+import { nextCode } from '../users/counter.model.js';
+import { RoleModel } from '../roles/role.model.js';
+import { SessionModel } from './session.model.js';
+import { generateRefreshToken, hashToken, signAccessToken } from './token.service.js';
+import { AppError } from '../../shared/errors/AppError.js';
+import { env } from '../../config/environment.js';
+import type { LoginInput, RegisterInput } from './auth.validation.js';
+
+type ClientMeta = { ip?: string; userAgent?: string; platform: 'web' | 'android' | 'ios' | 'admin' | 'api' };
+
+async function resolveRoles(roleIds: Types.ObjectId[]) {
+  const roles = await RoleModel.find({ _id: { $in: roleIds } }, { code: 1, permissionCodes: 1 }).lean();
+  return {
+    roles: roles.map((r) => r.code),
+    permissions: [...new Set(roles.flatMap((r) => r.permissionCodes))],
+  };
+}
+
+async function issueTokens(
+  user: { _id: Types.ObjectId; tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] },
+  meta: ClientMeta,
+) {
+  const refreshToken = generateRefreshToken();
+  const session = await SessionModel.create({
+    tenantId: user.tenantId,
+    userId: user._id,
+    refreshTokenHash: hashToken(refreshToken),
+    ip: meta.ip,
+    userAgent: meta.userAgent,
+    platform: meta.platform,
+    expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
+  });
+  const { roles, permissions } = await resolveRoles(user.roleIds);
+  const accessToken = signAccessToken({
+    userId: String(user._id),
+    tenantId: String(user.tenantId),
+    sessionId: String(session._id),
+    userType: user.userType,
+    roles,
+    permissions,
+  });
+  return { accessToken, refreshToken, expiresIn: env.JWT_ACCESS_TTL };
+}
+
+export async function register(tenantId: Types.ObjectId, input: RegisterInput, meta: ClientMeta) {
+  const or = [
+    ...(input.email ? [{ email: input.email }] : []),
+    ...(input.mobile ? [{ mobile: input.mobile }] : []),
+  ];
+  if (await UserModel.exists({ tenantId, $or: or })) {
+    throw AppError.conflict('An account with this email or mobile already exists');
+  }
+
+  const customerRole = await RoleModel.findOne({ tenantId, code: 'CUSTOMER' }, { _id: 1 }).lean();
+  const user = await UserModel.create({
+    tenantId,
+    userCode: await nextCode(tenantId, 'user', 'USR'),
+    name: input.name,
+    email: input.email,
+    mobile: input.mobile,
+    passwordHash: await argon2.hash(input.password, { type: argon2.argon2id }),
+    authProvider: input.email ? 'email' : 'mobile',
+    userType: 'customer',
+    roleIds: customerRole ? [customerRole._id] : [],
+    ...(input.language ? { 'preferences.language': input.language } : {}),
+  });
+
+  return { user: user.toJSON(), tokens: await issueTokens(user, meta) };
+}
+
+export async function login(tenantId: Types.ObjectId, input: LoginInput, meta: ClientMeta) {
+  const identifier = input.identifier.toLowerCase();
+  const query = identifier.startsWith('+') ? { mobile: identifier } : { email: identifier };
+  const user = await UserModel.findOne({ tenantId, ...query }).select('+passwordHash');
+
+  // Same message for unknown user and wrong password to avoid account enumeration.
+  const invalid = AppError.unauthorized('Invalid credentials');
+  if (!user?.passwordHash) throw invalid;
+  if (!(await argon2.verify(user.passwordHash, input.password))) throw invalid;
+  if (user.status !== 'active') throw AppError.forbidden('Account is not active');
+
+  user.lastLoginAt = new Date();
+  await user.save();
+  return { user: user.toJSON(), tokens: await issueTokens(user, meta) };
+}
+
+/** Rotates the refresh token: the old session is revoked and a new one issued. */
+export async function refresh(tenantId: Types.ObjectId, refreshToken: string, meta: ClientMeta) {
+  const session = await SessionModel.findOneAndUpdate(
+    { tenantId, refreshTokenHash: hashToken(refreshToken), revokedAt: null, expiresAt: { $gt: new Date() } },
+    { $set: { revokedAt: new Date(), lastUsedAt: new Date() } },
+  );
+  if (!session) throw AppError.unauthorized('Invalid or expired refresh token');
+
+  const user = await UserModel.findOne({ _id: session.userId, tenantId });
+  if (!user || user.status !== 'active') throw AppError.unauthorized('Account is not active');
+  return issueTokens(user, { ...meta, platform: session.platform ?? meta.platform });
+}
+
+export async function logout(tenantId: Types.ObjectId, sessionId: string) {
+  await SessionModel.updateOne({ _id: sessionId, tenantId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+}

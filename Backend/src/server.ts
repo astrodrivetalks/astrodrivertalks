@@ -1,0 +1,27 @@
+import { env } from './config/environment.js';
+import { logger } from './config/logger.js';
+import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { createApp } from './app.js';
+
+async function main() {
+  await connectDatabase();
+  const server = createApp().listen(env.PORT, () => {
+    logger.info(`API listening on http://localhost:${env.PORT}${env.API_PREFIX}`);
+  });
+
+  const shutdown = (signal: string) => {
+    logger.info({ signal }, 'Shutting down');
+    server.close(async () => {
+      await disconnectDatabase();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+main().catch((err) => {
+  logger.fatal({ err }, 'Failed to start');
+  process.exit(1);
+});

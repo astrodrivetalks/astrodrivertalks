@@ -1,0 +1,16 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies / builds
+node_modules/
+dist/
+build/
+.next/
+.expo/
+coverage/
+
+# OS / editor
+.DS_Store
+*.log
