@@ -29,6 +29,12 @@ cd Frontend && npm install && npm run dev   # site http://localhost:3000 · admi
 cd Native_App/customer-app && npm install && npx expo start
 ```
 
+## Sign-in with a one-time code
+
+- **Phone:** Firebase Auth sends and checks the SMS code in the browser; the backend verifies the Firebase ID token (`firebase-admin`) and issues its own session. Set `FIREBASE_*` in `Backend/.env` (service account) and `NEXT_PUBLIC_FIREBASE_*` in `Frontend/.env.local` (web app config), and enable the Phone provider in the Firebase console.
+- **Email:** Firebase has no email-code sign-in, so the backend issues 6-digit codes (HMAC-hashed, 10-minute expiry, 5 attempts, 60 s resend cooldown, 5 per hour) and sends them over `SMTP_URL`. Without SMTP in development, set `OTP_DEV_ECHO=true` to see codes on screen.
+- Codes sign in customers and astrologers only; staff accounts keep password login.
+
 ## API (v1)
 
 All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or the request domain.
@@ -38,6 +44,7 @@ All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or
 | GET | `/health` | – |
 | GET | `/api/v1/master/{zodiac-signs,planets,nakshatras,houses}` | – |
 | POST | `/api/v1/auth/register` · `/login` · `/refresh` | – |
+| POST | `/api/v1/auth/otp/email/send` · `/otp/email/verify` (email code) · `/auth/firebase` (phone, Firebase ID token) · GET `/otp/config` | – |
 | POST | `/api/v1/auth/logout` · GET `/api/v1/auth/me` | Bearer |
 | GET/POST | `/api/v1/birth-profiles` | Bearer |
 | GET/PATCH/DELETE | `/api/v1/birth-profiles/:id` | Bearer |

@@ -4,6 +4,7 @@ import { logger } from '../config/logger.js';
 // Importing these registers every model with mongoose.
 import '../modules/admin/resources.js';
 import '../modules/auth/session.model.js';
+import '../modules/auth/otp.model.js';
 import '../modules/birth-profiles/birth-profile.model.js';
 import '../modules/astrology-master/master.models.js';
 

@@ -30,3 +30,14 @@ export const refreshSchema = z.object({ refreshToken: z.string().min(32) });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+
+const optionalName = z.string().trim().min(2, 'Enter your name').max(100).optional();
+
+export const emailOtpSendSchema = z.object({ email: z.email().toLowerCase() });
+export const emailOtpVerifySchema = z.object({
+  email: z.email().toLowerCase(),
+  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  name: optionalName,
+  platform,
+});
+export const firebaseSignInSchema = z.object({ idToken: z.string().min(100).max(8192), name: optionalName, platform });

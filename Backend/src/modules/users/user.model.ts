@@ -10,6 +10,7 @@ const userSchema = new Schema(
     email: { type: String, lowercase: true, trim: true },
     mobile: { type: String, trim: true }, // E.164, e.g. +919876543210
     passwordHash: { type: String, select: false },
+    firebaseUid: { type: String }, // set when the mobile was verified with Firebase phone auth
     authProvider: { type: String, enum: ['email', 'mobile', 'google', 'apple'], default: 'email' },
     userType: { type: String, enum: USER_TYPES, default: 'customer' },
     roleIds: [{ type: Schema.Types.ObjectId, ref: 'Role' }],
@@ -40,6 +41,7 @@ const userSchema = new Schema(
 userSchema.index({ tenantId: 1, email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 userSchema.index({ tenantId: 1, mobile: 1 }, { unique: true, partialFilterExpression: { mobile: { $type: 'string' } } });
 userSchema.index({ tenantId: 1, userCode: 1 }, { unique: true });
+userSchema.index({ tenantId: 1, firebaseUid: 1 }, { unique: true, partialFilterExpression: { firebaseUid: { $type: 'string' } } });
 userSchema.index({ tenantId: 1, userType: 1, status: 1, createdAt: -1 });
 
 export type User = InferSchemaType<typeof userSchema>;

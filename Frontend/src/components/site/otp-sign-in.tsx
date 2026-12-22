@@ -1,0 +1,199 @@
+'use client';
+
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { Mail, Smartphone } from 'lucide-react';
+import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from 'firebase/auth';
+import { phoneSignIn, sendEmailCode, verifyEmailCode, type OtpResult } from '@/app/actions/auth';
+import { firebaseAuth, isFirebaseWebConfigured } from '@/lib/firebase-client';
+import { Button, cx } from '@/components/ui';
+import { Field, FormMessage, inputCls } from '@/components/ui/form';
+
+type Method = 'phone' | 'email';
+const COUNTRIES = [
+  { code: '+91', label: 'India +91' }, { code: '+94', label: 'Sri Lanka +94' }, { code: '+65', label: 'Singapore +65' },
+  { code: '+60', label: 'Malaysia +60' }, { code: '+971', label: 'UAE +971' }, { code: '+44', label: 'UK +44' }, { code: '+1', label: 'US/Canada +1' },
+];
+
+const FIREBASE_ERRORS: Record<string, string> = {
+  'auth/invalid-phone-number': 'That phone number doesn’t look right.',
+  'auth/missing-phone-number': 'Enter your phone number.',
+  'auth/too-many-requests': 'Too many attempts. Please wait a while and try again.',
+  'auth/quota-exceeded': 'SMS limit reached for now. Please try email instead.',
+  'auth/invalid-verification-code': 'That code is incorrect.',
+  'auth/code-expired': 'That code has expired. Request a new one.',
+  'auth/captcha-check-failed': 'Security check failed. Please try again.',
+  'auth/operation-not-allowed': 'Phone sign-in is not enabled for this app yet.',
+  'auth/network-request-failed': 'Network error. Check your connection.',
+};
+const fbMessage = (e: unknown) => FIREBASE_ERRORS[(e as { code?: string })?.code ?? ''] ?? 'Something went wrong. Please try again.';
+
+export function OtpSignIn({ next = '', askName = false }: { next?: string; askName?: boolean }) {
+  const [method, setMethod] = useState<Method>(isFirebaseWebConfigured ? 'phone' : 'email');
+  const [step, setStep] = useState<'enter' | 'code'>('enter');
+  const [country, setCountry] = useState('+91');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [needName, setNeedName] = useState(askName);
+  const [error, setError] = useState<string>();
+  const [devCode, setDevCode] = useState<string>();
+  const [resendIn, setResendIn] = useState(0);
+  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [pending, start] = useTransition();
+
+  const confirmation = useRef<ConfirmationResult | null>(null);
+  const idToken = useRef<string | null>(null);
+  const verifier = useRef<RecaptchaVerifier | null>(null);
+  const captchaBox = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
+  useEffect(() => () => verifier.current?.clear(), []);
+
+  const e164 = `${country}${phone.replace(/\D/g, '').replace(/^0+/, '')}`;
+  const destination = method === 'phone' ? e164 : email.trim().toLowerCase();
+
+  function reset(to: Method = method) {
+    setMethod(to); setStep('enter'); setCode(''); setError(undefined); setDevCode(undefined); setResendIn(0);
+    setNeedName(askName); setPhoneVerified(false); confirmation.current = null; idToken.current = null;
+  }
+
+  function apply(r: OtpResult | undefined) {
+    if (!r) return; // redirected
+    if (r.needName) { setNeedName(true); setError(undefined); return; }
+    if (r.error) setError(r.error);
+    if (r.resendIn) setResendIn(r.resendIn);
+  }
+
+  function getVerifier() {
+    if (!verifier.current) {
+      const el = document.createElement('div');
+      captchaBox.current!.replaceChildren(el);
+      verifier.current = new RecaptchaVerifier(firebaseAuth(), el, { size: 'invisible' });
+    }
+    return verifier.current;
+  }
+
+  function send() {
+    setError(undefined);
+    if (askName && name.trim().length < 2) return setError('Enter your name.');
+    if (method === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destination)) return setError('Enter a valid email address.');
+      start(async () => {
+        const r = await sendEmailCode(destination);
+        if (r.sent) { setStep('code'); setDevCode(r.devCode); setResendIn(r.resendIn ?? 60); } else apply(r);
+      });
+      return;
+    }
+    if (!/^\+[1-9]\d{7,14}$/.test(e164)) return setError('Enter a valid mobile number.');
+    start(async () => {
+      try {
+        confirmation.current = await signInWithPhoneNumber(firebaseAuth(), e164, getVerifier());
+        setStep('code'); setResendIn(60);
+      } catch (e) {
+        verifier.current?.clear(); verifier.current = null; // a fresh reCAPTCHA for the next try
+        setError(fbMessage(e));
+      }
+    });
+  }
+
+  function verify() {
+    setError(undefined);
+    if (needName && name.trim().length < 2) return setError('Enter your name to create your account.');
+    if (!idToken.current && !/^\d{6}$/.test(code)) return setError('Enter the 6-digit code.');
+    const n = needName ? name.trim() : undefined;
+    start(async () => {
+      if (method === 'email') return apply(await verifyEmailCode(destination, code, n, next));
+      try {
+        if (!idToken.current) {
+          const cred = await confirmation.current!.confirm(code);
+          idToken.current = await cred.user.getIdToken();
+          setPhoneVerified(true);
+          await signOut(firebaseAuth()); // the backend issues the real session
+        }
+      } catch (e) {
+        return setError(fbMessage(e));
+      }
+      apply(await phoneSignIn(idToken.current, n, next));
+    });
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-1 rounded-full bg-fundo p-1" role="tablist" aria-label="Sign-in method">
+        {(['phone', 'email'] as const).map((m) => {
+          const I = m === 'phone' ? Smartphone : Mail;
+          return (
+            <button key={m} type="button" role="tab" aria-selected={method === m} onClick={() => reset(m)}
+              className={cx('flex h-10 items-center justify-center gap-2 rounded-full text-sm font-semibold', method === m ? 'bg-surface text-ink-900 shadow-sm' : 'text-ink-600 hover:text-ink-900')}>
+              <I size={16} aria-hidden /> {m === 'phone' ? 'Phone' : 'Email'}
+            </button>
+          );
+        })}
+      </div>
+
+      {method === 'phone' && !isFirebaseWebConfigured ? (
+        <FormMessage error="Phone sign-in isn’t set up yet (Firebase keys missing). Use email for now." />
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); if (step === 'enter') send(); else verify(); }} className="space-y-5" noValidate>
+          {(askName || needName) && (
+            <Field id="otp-name" label="Full name" hint={!askName ? 'New here: we’ll create your account.' : undefined}>
+              <input id="otp-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className={inputCls} />
+            </Field>
+          )}
+
+          {step === 'enter' ? (
+            method === 'phone' ? (
+              <Field id="otp-phone" label="Mobile number">
+                <div className="flex gap-2">
+                  <label htmlFor="otp-country" className="sr-only">Country code</label>
+                  <select id="otp-country" value={country} onChange={(e) => setCountry(e.target.value)} className={cx(inputCls, 'w-36 shrink-0')}>
+                    {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+                  </select>
+                  <input id="otp-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} />
+                </div>
+              </Field>
+            ) : (
+              <Field id="otp-email" label="Email">
+                <input id="otp-email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
+              </Field>
+            )
+          ) : (
+            <>
+              <p className="text-sm text-ink-600">
+                We sent a 6-digit code to <span className="font-semibold text-ink-900">{destination}</span>.{' '}
+                <button type="button" onClick={() => reset()} className="font-semibold text-ink-900 underline underline-offset-4">Change</button>
+              </p>
+              {!phoneVerified && (
+                <Field id="otp-code" label="Code">
+                  <input id="otp-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} autoFocus
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className={cx(inputCls, 'text-center font-ui text-2xl tracking-[0.5em] tabular')} />
+                </Field>
+              )}
+              {devCode && <p className="rounded-xl bg-primary-100 px-3.5 py-2.5 text-sm text-ink-900">Development mode: your code is <strong className="tabular">{devCode}</strong></p>}
+            </>
+          )}
+
+          <FormMessage error={error} />
+          <Button type="submit" disabled={pending} className="w-full">
+            {pending ? 'Please wait…' : step === 'enter' ? 'Send code' : needName && !askName ? 'Create account' : 'Verify and continue'}
+          </Button>
+          {step === 'code' && !phoneVerified && (
+            <p className="text-center text-sm text-ink-600">
+              {resendIn > 0 ? <>Resend code in <span className="tabular">{resendIn}s</span></> : (
+                <button type="button" onClick={send} disabled={pending} className="font-semibold text-ink-900 underline underline-offset-4">Resend code</button>
+              )}
+            </p>
+          )}
+        </form>
+      )}
+      <div ref={captchaBox} />
+    </div>
+  );
+}

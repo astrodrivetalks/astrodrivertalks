@@ -1,0 +1,127 @@
+import crypto from 'node:crypto';
+import type { Types } from 'mongoose';
+import type { DecodedIdToken } from 'firebase-admin/auth';
+import { UserModel } from '../users/user.model.js';
+import { nextCode } from '../users/counter.model.js';
+import { RoleModel } from '../roles/role.model.js';
+import { OtpChallengeModel } from './otp.model.js';
+import { issueTokens, type ClientMeta } from './auth.service.js';
+import { AppError } from '../../shared/errors/AppError.js';
+import { sendMail } from '../../shared/mail/mailer.js';
+import { env } from '../../config/environment.js';
+import { firebaseAuth, isFirebaseConfigured } from '../../config/firebase.js';
+import { logger } from '../../config/logger.js';
+
+const MAX_ATTEMPTS = 5;
+const RESEND_SECONDS = 60;
+const MAX_SENDS_PER_HOUR = 5;
+// Only these account types may sign in with a code; staff keep password login.
+const OTP_USER_TYPES = ['customer', 'astrologer'];
+
+const secret = () => env.OTP_HASH_SECRET ?? env.JWT_ACCESS_SECRET;
+const hashCode = (challengeId: string, code: string) => crypto.createHmac('sha256', secret()).update(`${challengeId}:${code}`).digest('hex');
+const sameHash = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+const nameRequired = () => new AppError(404, 'NAME_REQUIRED', 'No account yet. Add your name to create one.');
+
+/** Finds the customer for a verified email/mobile, or creates one when a name is given. */
+async function signInVerified(
+  tenantId: Types.ObjectId,
+  who: { email?: string; mobile?: string; firebaseUid?: string },
+  name: string | undefined,
+  meta: ClientMeta,
+) {
+  const query = who.mobile ? { mobile: who.mobile } : { email: who.email };
+  let user = await UserModel.findOne({ tenantId, ...query });
+  if (!user) {
+    if (!name) throw nameRequired();
+    const customerRole = await RoleModel.findOne({ tenantId, code: 'CUSTOMER' }, { _id: 1 }).lean();
+    user = await UserModel.create({
+      tenantId,
+      userCode: await nextCode(tenantId, 'user', 'USR'),
+      name,
+      ...(who.email ? { email: who.email, isEmailVerified: true } : {}),
+      ...(who.mobile ? { mobile: who.mobile, isMobileVerified: true } : {}),
+      ...(who.firebaseUid ? { firebaseUid: who.firebaseUid } : {}),
+      authProvider: who.mobile ? 'mobile' : 'email',
+      userType: 'customer',
+      roleIds: customerRole ? [customerRole._id] : [],
+    });
+    return { user: user.toJSON(), tokens: await issueTokens(user, meta), isNew: true };
+  }
+  if (!OTP_USER_TYPES.includes(user.userType)) throw AppError.forbidden('Please sign in with your password');
+  if (user.status !== 'active') throw AppError.forbidden('Account is not active');
+  if (who.mobile) user.isMobileVerified = true;
+  if (who.email) user.isEmailVerified = true;
+  if (who.firebaseUid && !user.firebaseUid) user.firebaseUid = who.firebaseUid;
+  user.lastLoginAt = new Date();
+  await user.save();
+  return { user: user.toJSON(), tokens: await issueTokens(user, meta), isNew: false };
+}
+
+// ---- Email OTP --------------------------------------------------------------
+
+export async function sendEmailOtp(tenantId: Types.ObjectId, email: string, ip?: string) {
+  const since = new Date(Date.now() - 3600_000);
+  const recent = await OtpChallengeModel.find({ tenantId, channel: 'email', destination: email, createdAt: { $gt: since } }, { createdAt: 1 })
+    .sort({ createdAt: -1 }).lean();
+  const wait = recent[0] ? RESEND_SECONDS - Math.floor((Date.now() - recent[0].createdAt.getTime()) / 1000) : 0;
+  if (wait > 0) throw new AppError(429, 'OTP_COOLDOWN', `Please wait ${wait} seconds before requesting another code`, { retryAfter: wait });
+  if (recent.length >= MAX_SENDS_PER_HOUR) throw new AppError(429, 'OTP_LIMIT', 'Too many codes requested. Try again in an hour.');
+
+  const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+  const challenge = new OtpChallengeModel({ tenantId, channel: 'email', destination: email, ip, codeHash: 'pending', expiresAt: new Date(Date.now() + env.OTP_TTL_MINUTES * 60_000) });
+  challenge.codeHash = hashCode(String(challenge._id), code);
+  await challenge.save();
+  // Older unused codes stop working once a new one is issued.
+  await OtpChallengeModel.updateMany({ tenantId, channel: 'email', destination: email, _id: { $ne: challenge._id }, consumedAt: null }, { $set: { consumedAt: new Date() } });
+
+  await sendMail({
+    to: email,
+    subject: `${code} is your Astro Drive Talks code`,
+    text: `Your sign-in code is ${code}. It expires in ${env.OTP_TTL_MINUTES} minutes. If you didn't request it, ignore this email.`,
+    html: `<p>Your sign-in code is</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in ${env.OTP_TTL_MINUTES} minutes. If you didn't request it, you can ignore this email.</p>`,
+  });
+  if (env.OTP_DEV_ECHO) logger.info({ email, code }, 'Email OTP (dev echo)');
+
+  // Same response whether or not an account exists (no account enumeration).
+  return { sent: true, expiresInSeconds: env.OTP_TTL_MINUTES * 60, resendInSeconds: RESEND_SECONDS, ...(env.OTP_DEV_ECHO ? { devCode: code } : {}) };
+}
+
+export async function verifyEmailOtp(tenantId: Types.ObjectId, email: string, code: string, name: string | undefined, meta: ClientMeta) {
+  const invalid = new AppError(400, 'OTP_INVALID', 'That code is incorrect or has expired');
+  const c = await OtpChallengeModel.findOne({ tenantId, channel: 'email', destination: email, consumedAt: null, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
+  if (!c) throw invalid;
+  if (c.attempts >= MAX_ATTEMPTS) throw new AppError(429, 'OTP_LOCKED', 'Too many wrong attempts. Request a new code.');
+
+  if (!sameHash(c.codeHash, hashCode(String(c._id), code))) {
+    await OtpChallengeModel.updateOne({ _id: c._id }, { $inc: { attempts: 1 } });
+    throw invalid;
+  }
+  // A correct code for an unknown email without a name: keep the code valid so the user can add a name.
+  if (!name && !(await UserModel.exists({ tenantId, email }))) throw nameRequired();
+
+  // Consume atomically so a code cannot be used twice.
+  const consumed = await OtpChallengeModel.updateOne({ _id: c._id, consumedAt: null }, { $set: { consumedAt: new Date() } });
+  if (consumed.modifiedCount !== 1) throw invalid;
+  return signInVerified(tenantId, { email }, name, meta);
+}
+
+// ---- Phone OTP (Firebase) -------------------------------------------------
+
+export async function firebaseSignIn(tenantId: Types.ObjectId, idToken: string, name: string | undefined, meta: ClientMeta) {
+  if (!isFirebaseConfigured()) throw new AppError(503, 'FIREBASE_NOT_CONFIGURED', 'Phone sign-in is not configured');
+  let decoded: DecodedIdToken;
+  try {
+    decoded = await firebaseAuth().verifyIdToken(idToken, true);
+  } catch (err) {
+    logger.info({ err: (err as Error).message }, 'Firebase token rejected');
+    throw AppError.unauthorized('Phone verification failed or expired. Please try again.');
+  }
+  if (decoded.firebase.sign_in_provider !== 'phone' || !decoded.phone_number) {
+    throw AppError.badRequest('Only phone verification is supported here');
+  }
+  // Tokens older than 10 minutes are not accepted for sign-in.
+  if (Date.now() / 1000 - decoded.auth_time > 600) throw AppError.unauthorized('Verification expired. Please request a new code.');
+  return signInVerified(tenantId, { mobile: decoded.phone_number, firebaseUid: decoded.uid }, name, meta);
+}

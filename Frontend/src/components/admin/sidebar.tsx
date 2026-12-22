@@ -1,6 +1,8 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
+import logo from '@/assets/logo.png';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { ChevronDown, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
@@ -22,10 +24,13 @@ export function Sidebar({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   return (
     <aside className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-line bg-surface transition-[width] ${collapsed ? 'w-20' : 'w-72'}`}>
       <div className="flex h-16 items-center justify-between px-5">
-        <Link href="/admin" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight text-ink-900">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-500 text-base" aria-hidden>✦</span>
-          {!collapsed && <span>AstroDrive</span>}
-        </Link>
+        {collapsed ? (
+          <Link href="/admin" aria-label="Astro Drive Talks admin" className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-500 font-display text-sm font-extrabold text-ink-900">AD</Link>
+        ) : (
+          <Link href="/admin" className="inline-flex shrink-0">
+            <Image src={logo} alt="Astro Drive Talks admin" loading="eager" style={{ height: 36, width: 'auto' }} sizes="100px" />
+          </Link>
+        )}
         <button onClick={() => setCollapsed(!collapsed)} className="rounded-lg p-1.5 text-ink-600 hover:bg-fundo" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
           {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>

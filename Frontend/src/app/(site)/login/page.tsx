@@ -2,19 +2,19 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { AuthShell } from '@/components/site/auth-shell';
-import { LoginForm } from './login-form';
+import { SignInOptions } from './sign-in-options';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
 async function Form({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
-  return <LoginForm next={next} />;
+  return <SignInOptions next={next} />;
 }
 
 export default function LoginPage({ searchParams }: PageProps<'/login'>) {
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to your wallet, bookings and birth charts.">
-      <Suspense fallback={<LoginForm />}>
+    <AuthShell title="Welcome back" subtitle="Get a one-time code on your phone or email. No password needed.">
+      <Suspense fallback={<SignInOptions />}>
         <Form searchParams={searchParams as Promise<{ next?: string }>} />
       </Suspense>
       <p className="mt-6 text-center text-sm text-ink-600">

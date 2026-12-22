@@ -9,7 +9,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { env } from '../../config/environment.js';
 import type { LoginInput, RegisterInput } from './auth.validation.js';
 
-type ClientMeta = { ip?: string; userAgent?: string; platform: 'web' | 'android' | 'ios' | 'admin' | 'api' };
+export type ClientMeta = { ip?: string; userAgent?: string; platform: 'web' | 'android' | 'ios' | 'admin' | 'api' };
 
 async function resolveRoles(roleIds: Types.ObjectId[]) {
   const roles = await RoleModel.find({ _id: { $in: roleIds } }, { code: 1, permissionCodes: 1 }).lean();
@@ -19,7 +19,7 @@ async function resolveRoles(roleIds: Types.ObjectId[]) {
   };
 }
 
-async function issueTokens(
+export async function issueTokens(
   user: { _id: Types.ObjectId; tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] },
   meta: ClientMeta,
 ) {
