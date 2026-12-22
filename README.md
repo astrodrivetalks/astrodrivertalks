@@ -42,14 +42,14 @@ All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or
 | Method | Path | Auth |
 |---|---|---|
 | GET | `/health` | – |
-| GET | `/api/v1/master/{zodiac-signs,planets,nakshatras,houses}` | – |
-| POST | `/api/v1/auth/register` · `/login` · `/refresh` | – |
-| POST | `/api/v1/auth/otp/email/send` · `/otp/email/verify` (email code) · `/auth/firebase` (phone, Firebase ID token) · GET `/otp/config` | – |
-| POST | `/api/v1/auth/logout` · GET `/api/v1/auth/me` | Bearer |
-| GET/POST | `/api/v1/birth-profiles` | Bearer |
-| GET/PATCH/DELETE | `/api/v1/birth-profiles/:id` | Bearer |
-| GET | `/api/v1/public/{astrologers,astrologers/:slug,horoscopes,banners,faqs,services,pages/:slug}` | – |
-| GET/POST | `/api/v1/me/{wallet,wallet/ledger,wallet/promo-check,wallet/recharge,transactions,consultations,tickets}` | Bearer |
-| POST | `/api/v1/me/consultations/:id/{cancel,review}` · `/me/tickets/:id/messages` | Bearer |
-| GET | `/api/v1/admin/dashboard` | Bearer (staff) |
-| GET/POST/PATCH/DELETE | `/api/v1/admin/:resource[/:id]` (30 resources, permission `MODULE.ACTION`) | Bearer (staff) |
+| GET | `/master/{zodiac-signs,planets,nakshatras,houses}` | – |
+| POST | `/auth/register` · `/login` · `/refresh` | – |
+| POST | `/auth/otp/email/send` · `/otp/email/verify` (email code) · `/auth/firebase` (phone, Firebase ID token) · GET `/otp/config` | – |
+| POST | `/auth/logout` · GET `/auth/me` | Bearer |
+| GET/POST | `/birth-profiles` | Bearer |
+| GET/PATCH/DELETE | `/birth-profiles/:id` | Bearer |
+| GET | `/public/{astrologers,astrologers/:slug,horoscopes,banners,faqs,services,pages/:slug}` | – |
+| GET/POST | `/me/{wallet,wallet/ledger,wallet/promo-check,wallet/recharge,transactions,consultations,tickets}` | Bearer |
+| POST | `/me/consultations/:id/{cancel,review}` · `/me/tickets/:id/messages` | Bearer |
+| GET | `/admin/dashboard` | Bearer (staff) |
+| GET/POST/PATCH/DELETE | `/admin/:resource[/:id]` (30 resources, permission `MODULE.ACTION`) | Bearer (staff) |

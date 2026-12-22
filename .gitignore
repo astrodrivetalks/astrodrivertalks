@@ -18,3 +18,7 @@ coverage/
 # Service-account / private key files
 *firebase-adminsdk*.json
 *service-account*.json
+
+# Plain-text env copies (for pasting into hosting dashboards)
+Backend/env
+Frontend/env

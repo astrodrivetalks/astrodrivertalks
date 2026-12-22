@@ -4,7 +4,8 @@ import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
-  API_PREFIX: z.string().default('/api/v1'),
+  // Path prefix for API routes. Empty (default) serves them at the root, e.g. /auth/login. Set /api/v1 to version them.
+  API_PREFIX: z.string().default('').transform((v) => v.trim().replace(/\/+$/, '')),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   MONGODB_DB_NAME: z.string().min(1).default('astrodrivetalks'),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
@@ -31,10 +32,18 @@ const schema = z.object({
 }).refine((e) => !(e.NODE_ENV === 'production' && e.OTP_DEV_ECHO), { message: 'OTP_DEV_ECHO must be false in production', path: ['OTP_DEV_ECHO'] });
 
 const parsed = schema.safeParse(process.env);
-if (!parsed.success) {
-  console.error('Invalid environment configuration:', z.flattenError(parsed.error).fieldErrors);
-  process.exit(1);
+export class EnvConfigError extends Error {
+  constructor(public readonly fields: string[]) {
+    super(`Invalid or missing environment variables: ${fields.join(', ')}`);
+  }
 }
 
-export const env = parsed.data;
+if (!parsed.success) {
+  const fields = z.flattenError(parsed.error).fieldErrors as Record<string, string[]>;
+  console.error('Invalid environment configuration:', fields);
+  // Throw rather than exit, so serverless hosts can report which settings are missing.
+  throw new EnvConfigError(Object.keys(fields));
+}
+
+export const env = parsed.data!;
 export const isProduction = env.NODE_ENV === 'production';

@@ -15,8 +15,19 @@ interface LoginResponse {
 
 const safeNext = (next: string) => (next.startsWith('/') && !next.startsWith('//') ? next : '');
 
+/** Emails pass through; mobiles become E.164 (a bare 10-digit number is taken as Indian, +91). */
+function normalizeIdentifier(raw: string): string {
+  const v = raw.trim();
+  if (v.includes('@')) return v.toLowerCase();
+  const digits = v.replace(/[\s().-]/g, '');
+  if (/^\+\d{8,15}$/.test(digits)) return digits;
+  if (/^0?[6-9]\d{9}$/.test(digits)) return `+91${digits.slice(-10)}`;
+  if (/^91[6-9]\d{9}$/.test(digits)) return `+${digits}`;
+  return v;
+}
+
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const identifier = String(formData.get('identifier') ?? '').trim();
+  const identifier = normalizeIdentifier(String(formData.get('identifier') ?? ''));
   const password = String(formData.get('password') ?? '');
   const next = safeNext(String(formData.get('next') ?? ''));
 

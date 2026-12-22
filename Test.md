@@ -7,5 +7,5 @@ Local URLs (both running now):
 
 What	URL
 Customer website	http://localhost:3000
-Backend API	http://localhost:4000/api/v1
+Backend API	http://localhost:4000
 API health check	http://localhost:4000/health

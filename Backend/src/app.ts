@@ -25,6 +25,9 @@ export function createApp() {
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/health' } }));
 
   app.use('/health', healthRouter);
+  app.get('/', (_req, res) => {
+    res.json({ success: true, data: { service: 'astrodrivetalks-api', status: 'ok', health: '/health' } });
+  });
 
   const api = express.Router();
   api.use('/master', masterRouter); // global reference data, tenant-independent
@@ -34,7 +37,7 @@ export function createApp() {
   api.use('/public', publicRouter);
   api.use('/me', customerRouter);
   api.use('/admin', adminRouter);
-  app.use(env.API_PREFIX, api);
+  app.use(env.API_PREFIX || '/', api);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

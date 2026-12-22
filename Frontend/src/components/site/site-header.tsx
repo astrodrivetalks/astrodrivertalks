@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { unstable_rethrow } from 'next/navigation';
 import { Menu, Wallet } from 'lucide-react';
 import { getCurrentUser, homeFor } from '@/lib/auth';
 import { getAccessToken } from '@/lib/session';
@@ -16,7 +17,13 @@ const NAV = [
 ];
 
 async function AccountArea() {
-  const user = await getCurrentUser();
+  // The header is on every page: if the API is down, show signed-out buttons instead of failing the page.
+  let user: Awaited<ReturnType<typeof getCurrentUser>> = null;
+  try {
+    user = await getCurrentUser();
+  } catch (err) {
+    unstable_rethrow(err);
+  }
   if (!user) {
     return (
       <>

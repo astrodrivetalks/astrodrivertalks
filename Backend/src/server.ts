@@ -6,7 +6,7 @@ import { createApp } from './app.js';
 async function main() {
   await connectDatabase();
   const server = createApp().listen(env.PORT, () => {
-    logger.info(`API listening on http://localhost:${env.PORT}${env.API_PREFIX}`);
+    logger.info(`API listening on http://localhost:${env.PORT}${env.API_PREFIX || '/'}`);
   });
 
   const shutdown = (signal: string) => {

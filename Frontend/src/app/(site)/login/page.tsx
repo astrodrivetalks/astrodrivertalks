@@ -13,7 +13,7 @@ async function Form({ searchParams }: { searchParams: Promise<{ next?: string }>
 
 export default function LoginPage({ searchParams }: PageProps<'/login'>) {
   return (
-    <AuthShell title="Welcome back" subtitle="Get a one-time code on your phone or email. No password needed.">
+    <AuthShell title="Welcome back" subtitle="Sign in with a one-time code or your password.">
       <Suspense fallback={<SignInOptions />}>
         <Form searchParams={searchParams as Promise<{ next?: string }>} />
       </Suspense>

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const API = process.env.API_BASE_URL ?? 'http://localhost:4000/api/v1';
+const API = process.env.API_BASE_URL ?? 'http://localhost:4000';
 const TENANT = process.env.NEXT_PUBLIC_TENANT_SLUG ?? 'astrodrivetalks';
 const ACCESS = 'adt_access';
 const REFRESH = 'adt_refresh';
