@@ -29,20 +29,28 @@ function sendError(req, res, status, code, message, details) {
   res.end(JSON.stringify({ success: false, error: { code, message, ...(details ? { details } : {}) } }));
 }
 
+// Strips anything that could be a secret: connection strings/URLs, long tokens, key blocks.
+const scrub = (text) =>
+  String(text ?? '')
+    .replace(/-----BEGIN[\s\S]*?-----END[^-]*-----/g, '<key>')
+    .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`]+/gi, '<uri>')
+    .replace(/[A-Za-z0-9_\-+/=]{32,}/g, '<redacted>')
+    .slice(0, 240);
+
 // A safe, actionable reason for a startup failure: error class and a fixed hint, never values or URIs.
 function startupHint(err) {
   const name = err?.name ?? 'Error';
   const text = `${err?.code ?? ''} ${err?.message ?? ''}`;
   if (name === 'MongoParseError' || /Invalid scheme|URI (must|malformed)|Invalid connection string/i.test(text))
     return { reason: name, hint: 'MONGODB_URI is malformed. Paste it without quotes or spaces, starting with mongodb+srv://' };
-  if (/querySrv|ENOTFOUND|EAI_AGAIN/i.test(text))
+  if (/querySrv|queryTxt|ENOTFOUND|EAI_AGAIN|ETIMEOUT/i.test(text))
     return { reason: name, hint: 'The MongoDB host in MONGODB_URI was not found. Check the cluster address' };
   if (/auth(entication)? failed|bad auth|code 18/i.test(text))
     return { reason: name, hint: 'MongoDB rejected the username or password in MONGODB_URI' };
   if (name === 'MongoServerSelectionError' || name === 'MongoNetworkError' || /ECONNREFUSED|ETIMEDOUT/i.test(text))
     return { reason: name, hint: 'Cannot reach MongoDB. In Atlas → Network Access allow 0.0.0.0/0' };
   if (err?.code === 'ERR_MODULE_NOT_FOUND') return { reason: name, hint: 'Build output is missing. Check that the build ran (npm run build)' };
-  return { reason: name };
+  return { reason: name, message: scrub(err?.message), ...(err?.code ? { errorCode: String(err.code) } : {}) };
 }
 
 export default async function handler(req, res) {

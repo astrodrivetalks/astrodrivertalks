@@ -113,7 +113,7 @@ export async function firebaseSignIn(tenantId: Types.ObjectId, idToken: string, 
   if (!isFirebaseConfigured()) throw new AppError(503, 'FIREBASE_NOT_CONFIGURED', 'Phone sign-in is not configured');
   let decoded: DecodedIdToken;
   try {
-    decoded = await firebaseAuth().verifyIdToken(idToken, true);
+    decoded = await (await firebaseAuth()).verifyIdToken(idToken, true);
   } catch (err) {
     logger.info({ err: (err as Error).message }, 'Firebase token rejected');
     throw AppError.unauthorized('Phone verification failed or expired. Please try again.');
