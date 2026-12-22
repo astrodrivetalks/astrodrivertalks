@@ -39,11 +39,9 @@ cd Native_App/customer-app && npm install && npx expo start
 
 - **Signed-in areas call the API from the browser.** Login, register, OTP, account, wallet, booking and all of `/admin` call `NEXT_PUBLIC_API_BASE_URL` directly, so the calls show in DevTools → Network.
 - **Public pages are rendered on the server.** Home, astrologers, horoscope, help, services and content pages fetch from `API_BASE_URL` on the Next.js server, for SEO and speed.
-- **Session cookies:** requests sent with `x-client: web` get the session as httpOnly cookies (`adt_access`, `adt_refresh`), so page scripts never see a token. Cookie-authenticated requests must carry that header, which acts as the CSRF check. On a `TOKEN_EXPIRED` 401, the browser calls `/auth/refresh` once and retries. The mobile app keeps using Bearer tokens from the response body.
-- **Production:** browsers block these cookies across unrelated domains, including two different `*.vercel.app` projects. Serve the site and the API from one domain, e.g. `astrodrivetalks.com` and `api.astrodrivetalks.com`, then set:
-  - `COOKIE_DOMAIN=.astrodrivetalks.com` in the backend.
-  - The site's origin in `CORS_ORIGINS`.
-  - `NEXT_PUBLIC_API_BASE_URL=https://api.astrodrivetalks.com` in the frontend. It's inlined at build time, so redeploy after changing it.
+- **Auth is a JWT Bearer token,** the same as the mobile app. Login, register and OTP return `tokens`. The website keeps the 15-minute access token in memory and the refresh token in `localStorage`, and sends `Authorization: Bearer <accessToken>` on every call. On a `TOKEN_EXPIRED` 401, or after a page reload, it calls `POST /auth/refresh` with `{ refreshToken }` and retries. Logout sends the refresh token too, so it works after the access token expires.
+- **No cookies are needed,** so the site and the API can be on different domains (e.g. two `*.vercel.app` projects). The only requirement is the site's origin in the backend's `CORS_ORIGINS`.
+- **Cookie mode is still available:** requests with `x-client: web` get httpOnly cookies instead (`COOKIE_DOMAIN` and `COOKIE_SAMESITE`). It's unused by the website and kept for a future same-domain setup.
 
 ## API (v1)
 

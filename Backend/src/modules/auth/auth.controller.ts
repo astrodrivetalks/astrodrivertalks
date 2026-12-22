@@ -44,11 +44,15 @@ export async function refresh(req: Request, res: Response) {
 }
 
 export async function logout(req: Request, res: Response) {
-  // Works with a Bearer token, the access cookie, or only the refresh cookie (access already expired).
+  // Revokes the session from a Bearer access token, or from a refresh token (body, or the web cookie) when
+  // the access token has already expired.
   const bearer = req.header('authorization')?.startsWith('Bearer ') ? req.header('authorization')!.slice(7) : undefined;
-  const access = bearer ?? readCookie(req, ACCESS_COOKIE);
-  const refresh = readCookie(req, REFRESH_COOKIE);
-  if (!bearer && (access || refresh)) assertWebHeader(req);
+  const bodyRefresh: string | undefined = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined;
+  const cookieAccess = bearer ? undefined : readCookie(req, ACCESS_COOKIE);
+  const cookieRefresh = bodyRefresh ? undefined : readCookie(req, REFRESH_COOKIE);
+  if (cookieAccess || cookieRefresh) assertWebHeader(req);
+  const access = bearer ?? cookieAccess;
+  const refresh = bodyRefresh ?? cookieRefresh;
   let sessionId: string | undefined;
   if (access) { try { sessionId = verifyAccessToken(access).sessionId; } catch { /* expired: fall back to refresh */ } }
   if (sessionId) await authService.logout(req.tenant!.id, sessionId);

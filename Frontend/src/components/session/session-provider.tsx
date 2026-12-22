@@ -2,7 +2,7 @@
 
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { apiFetch, invalidate, SESSION_EVENT, sessionChanged } from '@/lib/api/browser';
+import { apiFetch, clearTokens, getRefreshToken, invalidate, SESSION_EVENT, sessionChanged } from '@/lib/api/browser';
 import { homeFor, toCurrentUser, type CurrentUser, type MeResponse, type UserType } from '@/lib/auth';
 import { setRouter, go } from '@/lib/nav';
 
@@ -32,14 +32,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const onSession = (e: Event) => {
       const kind = (e as CustomEvent<'changed' | 'expired'>).detail;
       // 'changed' (sign in / out): show loading until /auth/me answers, so guards don't act on the old state.
-      setState((s) => (kind === 'expired' ? { ...s, status: 'unauthenticated', user: null } : { status: 'loading', user: s.user, n: s.n + 1 }));
+      setState((s) => (kind === 'expired' ? { ...s, status: 'unauthenticated', user: null } : { status: 'loading', user: null, n: s.n + 1 }));
     };
     window.addEventListener(SESSION_EVENT, onSession);
     return () => window.removeEventListener(SESSION_EVENT, onSession);
   }, []);
 
   const signOut = useCallback(async () => {
-    await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    const refreshToken = getRefreshToken();
+    await apiFetch('/auth/logout', { method: 'POST', body: JSON.stringify(refreshToken ? { refreshToken } : {}) }).catch(() => undefined);
+    clearTokens();
     sessionChanged();
     invalidate();
     go('/login', { replace: true });

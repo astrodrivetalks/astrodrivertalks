@@ -1,15 +1,15 @@
 'use client';
 
 // Sign-in handlers. They run in the browser and call the API directly (visible in DevTools → Network).
-// The API answers `x-client: web` requests with httpOnly session cookies, so no token reaches page scripts.
+// The API returns JWT tokens; later calls send them as `Authorization: Bearer …`.
 import { ApiError } from '@/lib/api/errors';
-import { apiFetch, invalidate, sessionChanged } from '@/lib/api/browser';
+import { apiFetch, invalidate, saveTokens, sessionChanged, type Tokens } from '@/lib/api/browser';
 import { homeFor, safeNext, type UserType } from '@/lib/auth';
 import { go } from '@/lib/nav';
 
 export type LoginState = { error?: string; identifier?: string };
 
-interface SignInResponse { user: { userType: UserType }; isNew?: boolean }
+interface SignInResponse { user: { userType: UserType }; tokens: Tokens; isNew?: boolean }
 
 /** Emails pass through; mobiles become E.164 (a bare 10-digit number is taken as Indian, +91). */
 function normalizeIdentifier(raw: string): string {
@@ -22,7 +22,8 @@ function normalizeIdentifier(raw: string): string {
   return v;
 }
 
-function signedIn(destination: string) {
+function signedIn(tokens: Tokens, destination: string) {
+  saveTokens(tokens);
   sessionChanged();
   invalidate();
   go(destination);
@@ -38,7 +39,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
   try {
     const res = await apiFetch<SignInResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password, platform: 'web' }) });
-    signedIn(next || homeFor(res.user.userType));
+    signedIn(res.tokens, next || homeFor(res.user.userType));
     return {};
   } catch (err) {
     if (err instanceof ApiError) {
@@ -68,11 +69,11 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   if (Object.keys(fieldErrors).length) return { fieldErrors, values };
 
   try {
-    await apiFetch<SignInResponse>('/auth/register', {
+    const res = await apiFetch<SignInResponse>('/auth/register', {
       method: 'POST',
       body: JSON.stringify({ name: values.name, password, platform: 'web', ...(values.email ? { email: values.email } : {}), ...(values.mobile ? { mobile: values.mobile } : {}) }),
     });
-    signedIn(next || '/account');
+    signedIn(res.tokens, next || '/account');
     return {};
   } catch (err) {
     if (err instanceof ApiError) {
@@ -110,7 +111,7 @@ export async function sendEmailCode(email: string): Promise<OtpResult> {
 async function finishOtp(path: string, body: Record<string, unknown>, next: string): Promise<OtpResult> {
   try {
     const res = await apiFetch<SignInResponse>(path, { method: 'POST', body: JSON.stringify({ ...body, platform: 'web' }) });
-    signedIn(safeNext(next) || (res.isNew ? '/account/profiles/new?welcome=1' : homeFor(res.user.userType)));
+    signedIn(res.tokens, safeNext(next) || (res.isNew ? '/account/profiles/new?welcome=1' : homeFor(res.user.userType)));
     return {};
   } catch (err) {
     return otpError(err);

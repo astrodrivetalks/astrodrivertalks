@@ -4,8 +4,8 @@ import { ApiError, type ApiFailure, type ApiSuccess } from './errors';
 
 /**
  * Browser client: signed-in areas (login, account, wallet, booking, admin) call the API directly, so every
- * request shows in DevTools → Network. The session lives in httpOnly cookies set by the API
- * (`credentials: 'include'`); `x-client: web` asks for cookies and satisfies the API's CSRF check.
+ * request shows in DevTools → Network. Auth is a JWT Bearer token (`Authorization: Bearer …`), the same as
+ * the mobile app, so it works when the site and the API are on different domains.
  */
 export const API_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
 const TENANT = process.env.NEXT_PUBLIC_TENANT_SLUG ?? 'astrodrivetalks';
@@ -22,26 +22,62 @@ export const SESSION_EVENT = 'adt:session';
 const emitSession = (detail: 'changed' | 'expired') => window.dispatchEvent(new CustomEvent(SESSION_EVENT, { detail }));
 export const sessionChanged = () => emitSession('changed');
 
+// ---- tokens: the 15-minute access token in memory, the refresh token in localStorage ----------
+export interface Tokens { accessToken: string; refreshToken: string; expiresIn?: string }
+const REFRESH_KEY = 'adt_refresh_token';
+let accessToken: string | null = null;
+
+const storedRefresh = () => { try { return localStorage.getItem(REFRESH_KEY); } catch { return null; } };
+export function saveTokens(t: Tokens) {
+  accessToken = t.accessToken;
+  try { localStorage.setItem(REFRESH_KEY, t.refreshToken); } catch { /* private mode: session lasts until reload */ }
+}
+export function clearTokens() {
+  accessToken = null;
+  try { localStorage.removeItem(REFRESH_KEY); } catch { /* ignore */ }
+}
+export const getRefreshToken = storedRefresh;
+
 let refreshing: Promise<boolean> | null = null;
+/** Rotates the refresh token for a new access token. Shared by concurrent callers. */
 function refreshSession(): Promise<boolean> {
-  refreshing ??= fetch(`${API_URL}/auth/refresh`, {
-    method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-tenant': TENANT, 'x-client': 'web' }, body: '{}',
-  }).then((r) => r.ok, () => false).finally(() => { setTimeout(() => { refreshing = null; }, 0); });
+  refreshing ??= (async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const rt = storedRefresh();
+      if (!rt) return false;
+      const r = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-tenant': TENANT }, body: JSON.stringify({ refreshToken: rt }),
+      }).catch(() => null);
+      if (!r) return false;
+      if (r.ok) { saveTokens(((await r.json()) as ApiSuccess<{ tokens: Tokens }>).data.tokens); return true; }
+      // Another tab may have rotated the token meanwhile: retry once with the newer one before signing out.
+      if (storedRefresh() !== rt) continue;
+      if (r.status === 401) clearTokens();
+      return false;
+    }
+    return false;
+  })().finally(() => { setTimeout(() => { refreshing = null; }, 0); });
   return refreshing;
 }
 
-// Only data routes are retried after a refresh; /auth/me is included so a page load after the
-// 15-minute access token expiry still finds the session.
-const canRefresh = (path: string) => !path.startsWith('/auth/') || path === '/auth/me';
+// Only data routes are retried after a refresh; /auth/me and /auth/logout are included so a page load or a
+// sign-out after the 15-minute access token expiry still works.
+const canRefresh = (path: string) => !path.startsWith('/auth/') || path === '/auth/me' || path === '/auth/logout';
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+  // After a page load only the refresh token is known: get an access token before the first call.
+  if (!accessToken && !retried && canRefresh(path) && storedRefresh()) await refreshSession();
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       ...init,
-      credentials: 'include',
       cache: 'no-store',
-      headers: { 'x-tenant': TENANT, 'x-client': 'web', ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers },
+      headers: {
+        'x-tenant': TENANT,
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+        ...(init.body ? { 'content-type': 'application/json' } : {}),
+        ...init.headers,
+      },
     });
   } catch {
     throw new ApiError(503, 'API_UNREACHABLE', `Could not reach the API at ${API_URL}. Is the backend running?`);
