@@ -423,7 +423,7 @@ export const RESOURCES: ResourceConfig[] = [
     fields: [
       { name: 'name', label: 'Full name', type: 'text', required: true }, { name: 'email', label: 'Email', type: 'email', required: true },
       { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…' }, { name: 'userType', label: 'Account type', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true },
-      { name: 'roleIds', label: 'Roles', type: 'refs', refApi: 'roles', refLabel: 'name', wide: true },
+      { name: 'roleIds', label: 'Roles', type: 'refs', refApi: 'roles', refLabel: 'name', wide: true, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
       { name: 'password', label: 'Password', type: 'password', help: 'At least 10 characters. Leave blank to keep the current password.' },
       { name: 'status', label: 'Status', type: 'select', options: USER_STATUS },
     ],

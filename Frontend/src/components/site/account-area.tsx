@@ -29,7 +29,7 @@ export function AccountArea() {
           <Wallet size={16} aria-hidden /> <span className="tabular">{formatMoney(wallet.data.totalMinor)}</span>
         </Link>
       )}
-      <Link href={homeFor(user.userType)} className="flex items-center gap-2 rounded-full p-0.5 pr-3 hover:bg-ink-900/5" aria-label="Your account">
+      <Link href={homeFor(user)} className="flex items-center gap-2 rounded-full p-0.5 pr-3 hover:bg-ink-900/5" aria-label="Your account">
         <Avatar name={user.name} size={34} />
         <span className="hidden text-sm font-semibold text-ink-900 md:inline">{user.name.split(' ')[0]}</span>
       </Link>

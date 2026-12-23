@@ -3,7 +3,7 @@
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { apiFetch, clearTokens, getRefreshToken, invalidate, SESSION_EVENT, sessionChanged } from '@/lib/api/browser';
-import { homeFor, toCurrentUser, type CurrentUser, type MeResponse, type UserType } from '@/lib/auth';
+import { homeFor, toCurrentUser, type CurrentUser, type MeResponse } from '@/lib/auth';
 import { setRouter, go } from '@/lib/nav';
 
 type Status = 'loading' | 'authenticated' | 'unauthenticated';
@@ -54,14 +54,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
  * Client-side gate for signed-in areas: sends signed-out visitors to /login?next=… and other roles to their
  * own home. The API enforces access on every request; this only decides what to render.
  */
-export function RequireUser({ allowed, fallback, children }: { allowed?: UserType[]; fallback: ReactNode; children: (user: CurrentUser) => ReactNode }) {
+export function RequireUser({ allow, fallback, children }: { allow?: (user: CurrentUser) => boolean; fallback: ReactNode; children: (user: CurrentUser) => ReactNode }) {
   const { status, user } = useSession();
   const pathname = usePathname();
-  const wrongRole = !!user && !!allowed && !allowed.includes(user.userType);
+  const wrongRole = !!user && !!allow && !allow(user);
 
   useEffect(() => {
     if (status === 'unauthenticated') go(`/login?next=${encodeURIComponent(pathname)}`, { replace: true });
-    else if (status === 'authenticated' && user && wrongRole) go(homeFor(user.userType), { replace: true });
+    else if (status === 'authenticated' && user && wrongRole) go(homeFor(user), { replace: true });
   }, [status, user, wrongRole, pathname]);
 
   if (status !== 'authenticated' || !user || wrongRole) return <>{fallback}</>;

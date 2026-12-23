@@ -10,28 +10,40 @@ import type { BirthProfile, MyConsultation, WalletSummary } from '@/lib/account/
 import { AccountTitle } from '@/components/site/account-title';
 import { Avatar, ButtonLink, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { formatDateTime, formatMoney, humanize } from '@/lib/format';
+import { can } from '@/lib/permissions';
 
 const SKELETON = <div className="space-y-5"><Skeleton className="h-12 w-72" /><Skeleton className="h-48" /><Skeleton className="h-64" /></div>;
 
 export function Overview() {
   const { user } = useSession();
-  const w = useApi<WalletSummary>('/me/wallet');
-  const c = useApi<Paged<MyConsultation>>('/me/consultations?limit=20');
-  const p = useApi<Paged<BirthProfile>>('/birth-profiles?limit=3');
-  const all = w.data && c.data && p.data ? { wallet: w.data, cons: c.data, profiles: p.data } : undefined;
+  // Only load the sections this user's role allows; the rest are left out of the page.
+  const show = { wallet: can(user, 'APP_WALLET', 'READ'), cons: can(user, 'APP_CONSULTATIONS', 'READ'), profiles: can(user, 'APP_BIRTH_PROFILES', 'READ') };
+  const w = useApi<WalletSummary>(show.wallet ? '/me/wallet' : null);
+  const c = useApi<Paged<MyConsultation>>(show.cons ? '/me/consultations?limit=20' : null);
+  const p = useApi<Paged<BirthProfile>>(show.profiles ? '/birth-profiles?limit=3' : null);
+  const ready = (!show.wallet || w.data) && (!show.cons || c.data) && (!show.profiles || p.data);
+  const all = ready ? { wallet: w.data, cons: c.data, profiles: p.data } : undefined;
   const q = { data: all, error: w.error ?? c.error ?? p.error, loading: !all, reload: () => { w.reload(); c.reload(); p.reload(); } };
+  if (!show.wallet && !show.cons && !show.profiles) {
+    return (
+      <>
+        <AccountTitle title={`Vanakkam, ${user?.name.split(' ')[0]}`} sub="Your account" />
+        <Card><EmptyState title="Nothing to show here yet" description="Your role doesn’t include any account sections. Ask an administrator if you think this is wrong." /></Card>
+      </>
+    );
+  }
   return <QueryView q={q} skeleton={SKELETON}>{({ wallet, cons, profiles }) => <OverviewBody user={user} wallet={wallet} cons={cons} profiles={profiles} />}</QueryView>;
 }
 
-function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string } | null; wallet: WalletSummary; cons: Paged<MyConsultation>; profiles: Paged<BirthProfile> }) {
-  const upcoming = cons.items.filter((c) => ['requested', 'confirmed', 'in_progress'].includes(c.status));
-  const completed = cons.items.filter((c) => c.status === 'completed').length;
+function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string } | null; wallet?: WalletSummary; cons?: Paged<MyConsultation>; profiles?: Paged<BirthProfile> }) {
+  const upcoming = (cons?.items ?? []).filter((c) => ['requested', 'confirmed', 'in_progress'].includes(c.status));
+  const completed = (cons?.items ?? []).filter((c) => c.status === 'completed').length;
 
   return (
     <>
       <AccountTitle title={`Vanakkam, ${user?.name.split(' ')[0]}`} sub="Your wallet, sessions and birth charts in one place." />
       <div className="grid gap-5 md:grid-cols-3">
-        <div className="rounded-[var(--radius-card)] bg-ink-900 p-6 text-white md:col-span-2">
+        {wallet && <div className="rounded-[var(--radius-card)] bg-ink-900 p-6 text-white md:col-span-2">
           <p className="text-sm text-white/70">Wallet balance</p>
           <p className="mt-1 font-ui text-4xl font-semibold tabular">{formatMoney(wallet.totalMinor)}</p>
           <p className="mt-2 text-sm text-white/70">
@@ -41,19 +53,19 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
             <ButtonLink href="/account/wallet"><Plus size={16} aria-hidden /> Add money</ButtonLink>
             <ButtonLink href="/astrologers?online=true" variant="outline" className="border-white/20 bg-transparent text-white hover:bg-white/10">Consult now</ButtonLink>
           </div>
-        </div>
-        <Card className="flex flex-col justify-between p-6">
+        </div>}
+        {cons && <Card className="flex flex-col justify-between p-6">
           <div>
             <p className="text-sm text-ink-600">Sessions</p>
             <p className="mt-1 font-ui text-4xl font-semibold text-ink-900 tabular">{cons.total}</p>
             <p className="mt-2 text-sm text-ink-600"><span className="font-semibold text-success">{completed} completed</span> · {upcoming.length} upcoming</p>
           </div>
           <Link href="/account/consultations" className="mt-4 flex items-center gap-1 text-sm font-semibold text-ink-900 hover:underline">View history <ArrowRight size={16} aria-hidden /></Link>
-        </Card>
+        </Card>}
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card className="p-6">
+        {cons && <Card className="p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink-900"><CalendarClock size={18} aria-hidden /> Upcoming</h2>
             <Link href="/account/consultations" className="text-sm font-semibold underline underline-offset-4">All</Link>
@@ -74,9 +86,9 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
           ) : (
             <EmptyState title="Nothing booked" description="Find an astrologer who is online now." action={<ButtonLink href="/astrologers" size="sm">Browse astrologers</ButtonLink>} />
           )}
-        </Card>
+        </Card>}
 
-        <Card className="p-6">
+        {profiles && <Card className="p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink-900"><Orbit size={18} aria-hidden /> Birth profiles</h2>
             <Link href="/account/profiles" className="text-sm font-semibold underline underline-offset-4">Manage</Link>
@@ -98,7 +110,7 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
           ) : (
             <EmptyState title="No birth profiles yet" description="Add your birth details so astrologers can read your chart." action={<ButtonLink href="/account/profiles/new" size="sm">Add profile</ButtonLink>} />
           )}
-        </Card>
+        </Card>}
       </div>
     </>
   );

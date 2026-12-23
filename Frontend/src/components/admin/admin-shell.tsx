@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Bell, ExternalLink, LogOut } from 'lucide-react';
-import { ADMIN_TYPES, type CurrentUser } from '@/lib/auth';
+import { hasAdminAccess, type CurrentUser } from '@/lib/auth';
 import { RequireUser, useSession } from '@/components/session/session-provider';
 import { useApi } from '@/lib/api/use-api';
 import { Avatar } from '@/components/ui';
@@ -12,7 +12,7 @@ import { can } from '@/lib/permissions';
 interface Counts { astrologers: { kycPending: number; online: number }; refunds: { pendingCount: number }; support: { openTickets: number } }
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
-  return <RequireUser allowed={ADMIN_TYPES} fallback={<AdminShellSkeleton />}>{(user) => <Shell user={user}>{children}</Shell>}</RequireUser>;
+  return <RequireUser allow={hasAdminAccess} fallback={<AdminShellSkeleton />}>{(user) => <Shell user={user}>{children}</Shell>}</RequireUser>;
 }
 
 function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {

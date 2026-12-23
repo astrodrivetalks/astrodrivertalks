@@ -4,7 +4,7 @@
 // The API returns JWT tokens; later calls send them as `Authorization: Bearer …`.
 import { ApiError } from '@/lib/api/errors';
 import { apiFetch, invalidate, saveTokens, sessionChanged, type Tokens } from '@/lib/api/browser';
-import { homeFor, safeNext, type UserType } from '@/lib/auth';
+import { homeFor, permissionsFromToken, safeNext, type UserType } from '@/lib/auth';
 import { go } from '@/lib/nav';
 
 export type LoginState = { error?: string; identifier?: string };
@@ -39,7 +39,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
   try {
     const res = await apiFetch<SignInResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password, platform: 'web' }) });
-    signedIn(res.tokens, next || homeFor(res.user.userType));
+    signedIn(res.tokens, next || homeFor({ userType: res.user.userType, permissions: permissionsFromToken(res.tokens.accessToken) }));
     return {};
   } catch (err) {
     if (err instanceof ApiError) {
@@ -111,7 +111,7 @@ export async function sendEmailCode(email: string): Promise<OtpResult> {
 async function finishOtp(path: string, body: Record<string, unknown>, next: string): Promise<OtpResult> {
   try {
     const res = await apiFetch<SignInResponse>(path, { method: 'POST', body: JSON.stringify({ ...body, platform: 'web' }) });
-    signedIn(res.tokens, safeNext(next) || (res.isNew ? '/account/profiles/new?welcome=1' : homeFor(res.user.userType)));
+    signedIn(res.tokens, safeNext(next) || (res.isNew ? '/account/profiles/new?welcome=1' : homeFor({ userType: res.user.userType, permissions: permissionsFromToken(res.tokens.accessToken) })));
     return {};
   } catch (err) {
     return otpError(err);

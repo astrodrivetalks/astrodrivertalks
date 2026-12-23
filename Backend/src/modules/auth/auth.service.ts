@@ -12,13 +12,17 @@ import type { LoginInput, RegisterInput } from './auth.validation.js';
 
 export type ClientMeta = { ip?: string; userAgent?: string; platform: 'web' | 'android' | 'ios' | 'admin' | 'api' };
 
-/** Customers and astrologers with no role assigned get their built-in role, so the app keeps working for them. */
+/**
+ * Customers and astrologers always keep their built-in app role (wallet, bookings, support …) unless a customer-app
+ * role is assigned to them, so giving them an admin-panel role adds admin access instead of replacing their app access.
+ */
 const DEFAULT_ROLE: Record<string, string> = { customer: 'CUSTOMER', astrologer: 'ASTROLOGER' };
 
 async function resolveRoles(user: { tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] }) {
   const fields = { code: 1, app: 1, permissionCodes: 1 };
-  let roles = await RoleModel.find({ _id: { $in: user.roleIds } }, fields).lean();
-  if (!roles.length && DEFAULT_ROLE[user.userType]) roles = await RoleModel.find({ tenantId: user.tenantId, code: DEFAULT_ROLE[user.userType] }, fields).lean();
+  const roles = await RoleModel.find({ _id: { $in: user.roleIds } }, fields).lean();
+  const hasAppRole = roles.some((r) => r.app === 'app' || ['CUSTOMER', 'ASTROLOGER'].includes(r.code));
+  if (!hasAppRole && DEFAULT_ROLE[user.userType]) roles.push(...await RoleModel.find({ tenantId: user.tenantId, code: DEFAULT_ROLE[user.userType] }, fields).lean());
   return {
     roles: roles.map((r) => r.code),
     permissions: [...new Set(roles.flatMap((r) => upgradeLegacy(r)))].sort(),
