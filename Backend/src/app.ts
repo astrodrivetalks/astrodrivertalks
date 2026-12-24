@@ -6,6 +6,7 @@ import { env } from './config/environment.js';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './shared/middleware/errorHandler.js';
 import { resolveTenant } from './modules/tenants/tenant.middleware.js';
+import { auditTrail } from './modules/audit/audit.middleware.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { birthProfileRouter } from './modules/birth-profiles/birth-profile.routes.js';
@@ -30,6 +31,7 @@ export function createApp() {
   });
 
   const api = express.Router();
+  api.use(auditTrail); // first, so it sees every module's requests
   api.use('/master', masterRouter); // global reference data, tenant-independent
   api.use(resolveTenant);
   api.use('/auth', authRouter);

@@ -1,6 +1,7 @@
 import type { CookieOptions, Request, Response } from 'express';
 import { env, isProduction } from '../../config/environment.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import { verifyAccessToken } from './token.service.js';
 
 /**
  * Web sessions: the browser calls the API directly with `credentials: 'include'` and the header
@@ -48,6 +49,8 @@ export function clearSessionCookies(res: Response) {
 
 /** Sends a sign-in result: web clients get cookies and a body without tokens; others get the tokens. */
 export function sendSession<T extends { tokens: Tokens }>(req: Request, res: Response, status: number, data: T) {
+  const auth = verifyAccessToken(data.tokens.accessToken);
+  req.audit = { auth, resourceId: auth.userId };
   if (!isWebClient(req)) return res.status(status).json({ success: true, data });
   setSessionCookies(res, data.tokens);
   const { tokens, ...rest } = data;

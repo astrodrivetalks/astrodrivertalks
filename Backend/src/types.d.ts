@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import type { AuditDetail } from './modules/audit/audit.middleware.js';
 
 export interface TenantContext {
   id: Types.ObjectId;
@@ -19,5 +20,6 @@ declare module 'express-serve-static-core' {
   interface Request {
     tenant?: TenantContext;
     auth?: AuthContext;
+    audit?: AuditDetail;
   }
 }

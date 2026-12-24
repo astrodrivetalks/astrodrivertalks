@@ -4,6 +4,7 @@ import { getResource } from '@/lib/admin/resources';
 import { Card, Skeleton } from '@/components/ui';
 import { NewButton } from '@/components/admin/new-button';
 import { PageHeader } from '@/components/admin/page-header';
+import { AuditView } from '@/components/admin/audit-view';
 import { ResourceTable } from './table';
 
 async function Page({ params }: { params: Promise<{ resource: string }> }) {
@@ -19,7 +20,7 @@ async function Page({ params }: { params: Promise<{ resource: string }> }) {
         actions={<NewButton slug={r.slug} />}
       />
       <Suspense fallback={<Card className="p-4"><Skeleton className="mb-3 h-10" />{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="mb-2 h-12" />)}</Card>}>
-        <ResourceTable slug={r.slug} />
+        {r.slug === 'audit-logs' ? <AuditView /> : <ResourceTable slug={r.slug} />}
       </Suspense>
     </>
   );

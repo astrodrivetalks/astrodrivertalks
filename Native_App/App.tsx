@@ -34,7 +34,7 @@ function RasiScreen() {
   const load = useCallback(() => {
     setError(null);
     setSigns(null);
-    api<ZodiacSign[]>('/master/zodiac-signs')
+    api<ZodiacSign[]>('/master/zodiac-signs', { screen: 'RasiScreen' })
       .then(setSigns)
       .catch((e: Error) => setError(e.message));
   }, []);

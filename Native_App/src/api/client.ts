@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { config } from '../config';
 
 type ApiResponse<T> =
@@ -12,9 +13,9 @@ export class ApiError extends Error {
 
 export async function api<T>(
   path: string,
-  init: RequestInit & { token?: string } = {},
+  init: RequestInit & { token?: string; screen?: string } = {},
 ): Promise<T> {
-  const { token, headers, ...rest } = init;
+  const { token, screen, headers, ...rest } = init;
   let res: Response;
   try {
     res = await fetch(`${config.apiBaseUrl}${path}`, {
@@ -22,6 +23,9 @@ export async function api<T>(
       headers: {
         'content-type': 'application/json',
         'x-tenant': config.tenantSlug,
+        // For the audit log: marks the request as mobile and names the screen.
+        'x-app-platform': Platform.OS,
+        ...(screen ? { 'x-app-page': screen } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(headers as Record<string, string>),
       },

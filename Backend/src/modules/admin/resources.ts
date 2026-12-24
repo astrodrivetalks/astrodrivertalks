@@ -21,6 +21,7 @@ import { CampaignModel, CancellationPolicyModel, LoyaltyTierModel, PromoCodeMode
 import { BannerModel, ContentPageModel, FaqModel, HoroscopeModel, NotificationTemplateModel } from '../content/content.models.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
 import { AuditLogModel } from '../audit/audit.model.js';
+import { periodFilter } from '../audit/audit.service.js';
 
 const s = z.string().trim();
 const opt = (t: z.ZodType) => t.optional();
@@ -115,7 +116,8 @@ export const resources: CrudResource[] = [
   },
   {
     name: 'audit-logs', model: AuditLogModel, scope: 'tenant', readOnly: true,
-    searchFields: ['action', 'resourceType', 'resourceId'], filterFields: ['resourceType', 'actorType'],
+    searchFields: ['action', 'actorName', 'resourceType', 'resourceId', 'resourceLabel'],
+    filterFields: ['resourceType', 'actorType', 'group', 'module', 'crud', 'source', 'platform', 'outcome'], listFilter: periodFilter,
     create: z.object({}), populate: [{ path: 'actorId', select: 'name email userCode' }],
   },
 

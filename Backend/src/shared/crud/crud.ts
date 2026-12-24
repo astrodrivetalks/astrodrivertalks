@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AppError } from '../errors/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, flatten } from '../utils/flatten.js';
-import { audit } from '../../modules/audit/audit.model.js';
+import { auditChange } from '../../modules/audit/audit.middleware.js';
 import { nextCode } from '../../modules/users/counter.model.js';
 import { moduleKey, type Action } from '../../modules/roles/permission-catalog.js';
 
@@ -20,6 +20,8 @@ export interface CrudResource {
   searchFields?: string[];
   /** Query params accepted as exact-match filters, e.g. status, type */
   filterFields?: string[];
+  /** Extra list conditions computed from the request, e.g. a date range. */
+  listFilter?: (req: Request) => Record<string, unknown>;
   defaultSort?: Record<string, 1 | -1>;
   /** Auto-generated human code, e.g. { field: 'code', prefix: 'CON' } */
   autoCode?: { field: string; prefix: string };
@@ -71,7 +73,7 @@ export function crudRouter(r: CrudResource) {
     if (!parsed.success) throw AppError.badRequest('Invalid query', z.flattenError(parsed.error).fieldErrors);
     const { page = 1, limit = 20, q, sort } = parsed.data;
 
-    const filter: Record<string, unknown> = { ...scopeFilter(req) };
+    const filter: Record<string, unknown> = { ...r.listFilter?.(req), ...scopeFilter(req) };
     for (const f of r.filterFields ?? []) {
       const v = req.query[f];
       if (typeof v === 'string' && v !== '') filter[f] = v === 'true' ? true : v === 'false' ? false : v;
@@ -106,11 +108,7 @@ export function crudRouter(r: CrudResource) {
     }
     if (r.beforeCreate) data = await r.beforeCreate(data, req);
     const doc = await r.model.create(data);
-    audit({
-      tenantId: req.tenant!.id, actorId: req.auth!.userId, actorType: req.auth!.userType,
-      action: `${r.name}.create`, resourceType: r.name, resourceId: String(doc._id), ip: req.ip,
-      changes: Object.keys(parsed.data),
-    });
+    auditChange(req, { after: doc.toJSON(), touched: Object.keys(data) });
     res.status(201).json({ success: true, data: doc.toJSON() });
   }));
 
@@ -119,7 +117,7 @@ export function crudRouter(r: CrudResource) {
     if (!parsed.success) throw AppError.badRequest('Validation failed', z.flattenError(parsed.error).fieldErrors);
     let data = parsed.data as Record<string, unknown>;
     if (r.beforeUpdate) data = await r.beforeUpdate(data, req);
-    const prev = r.afterUpdate ? await r.model.findOne({ _id: req.params.id, ...scopeFilter(req) }).lean() : null;
+    const prev = await r.model.findOne({ _id: req.params.id, ...scopeFilter(req) }).lean();
     const doc = await r.model.findOneAndUpdate(
       { _id: req.params.id, ...scopeFilter(req) },
       { $set: flatten(data) },
@@ -127,11 +125,7 @@ export function crudRouter(r: CrudResource) {
     );
     if (!doc) throw AppError.notFound();
     if (r.afterUpdate) await r.afterUpdate(prev, doc, req);
-    audit({
-      tenantId: req.tenant!.id, actorId: req.auth!.userId, actorType: req.auth!.userType,
-      action: `${r.name}.update`, resourceType: r.name, resourceId: String(doc._id), ip: req.ip,
-      changes: Object.keys(flatten(data)),
-    });
+    auditChange(req, { before: prev, after: doc.toJSON(), touched: Object.keys(data) });
     res.json({ success: true, data: doc.toJSON() });
   }));
 
@@ -140,10 +134,7 @@ export function crudRouter(r: CrudResource) {
       if (r.beforeDelete) await r.beforeDelete(String(req.params.id), req);
       const doc = await r.model.findOneAndDelete({ _id: req.params.id, ...scopeFilter(req) });
       if (!doc) throw AppError.notFound();
-      audit({
-        tenantId: req.tenant!.id, actorId: req.auth!.userId, actorType: req.auth!.userType,
-        action: `${r.name}.delete`, resourceType: r.name, resourceId: String(doc._id), ip: req.ip,
-      });
+      auditChange(req, { before: doc.toJSON() });
       res.status(204).end();
     }));
   }

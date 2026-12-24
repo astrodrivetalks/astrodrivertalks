@@ -8,7 +8,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { resources } from './resources.js';
 import { dashboardStats } from './dashboard.service.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
-import { audit } from '../audit/audit.model.js';
+import { auditSummary, periodFilter } from '../audit/audit.service.js';
 import { PermissionModuleModel } from '../roles/role.model.js';
 import { MODULES, ROLE_APPS, type ModuleDef } from '../roles/permission-catalog.js';
 
@@ -27,8 +27,13 @@ adminRouter.post('/tickets/:id/messages', requirePermission('TICKETS.WRITE'), as
     { returnDocument: 'after' },
   );
   if (!t) throw AppError.notFound('Ticket not found or thread is full');
-  audit({ tenantId: req.tenant!.id, actorId: req.auth!.userId, action: 'tickets.reply', resourceType: 'tickets', resourceId: String(t._id) });
+  req.audit = { label: t.subject };
   res.status(201).json({ success: true, data: t });
+}));
+
+/** Audit counts for every page by category, split into portal and mobile. The entries themselves are GET /audit-logs. */
+adminRouter.get('/audit-logs/summary', requirePermission('AUDIT_LOGS.READ'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await auditSummary(req.tenant!.id, periodFilter(req)) });
 }));
 
 /** The menu modules a role can be granted, grouped like the menus. Read from the `permission_modules` collection. */

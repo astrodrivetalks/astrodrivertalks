@@ -74,6 +74,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, retried 
       cache: 'no-store',
       headers: {
         'x-tenant': TENANT,
+        // For the audit log: portal or mobile, and the page the request came from.
+        'x-app-platform': 'web',
+        'x-app-page': window.location.pathname,
         ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
         ...(init.body ? { 'content-type': 'application/json' } : {}),
         ...init.headers,

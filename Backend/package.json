@@ -11,7 +11,8 @@
     "db:indexes": "tsx src/scripts/create-indexes.ts",
     "db:seed": "tsx src/scripts/seed-master-data.ts",
     "db:create-admin": "tsx src/scripts/create-admin.ts",
-    "db:seed-demo": "tsx src/scripts/seed-demo.ts"
+    "db:seed-demo": "tsx src/scripts/seed-demo.ts",
+    "db:backfill-audit": "tsx src/scripts/backfill-audit.ts"
   },
   "license": "ISC",
   "type": "module",

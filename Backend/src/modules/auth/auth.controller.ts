@@ -4,6 +4,7 @@ import * as otpService from './otp.service.js';
 import { isFirebaseConfigured } from '../../config/firebase.js';
 import { isMailConfigured } from '../../shared/mail/mailer.js';
 import { UserModel } from '../users/user.model.js';
+import { maskContact } from '../audit/audit.diff.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { verifyAccessToken } from './token.service.js';
 import { ACCESS_COOKIE, REFRESH_COOKIE, assertWebHeader, clearSessionCookies, isWebClient, readCookie, sendSession, setSessionCookies } from './cookies.js';
@@ -19,6 +20,7 @@ export async function register(req: Request, res: Response) {
 }
 
 export async function login(req: Request, res: Response) {
+  req.audit = { label: maskContact(req.body.identifier) }; // who was tried, if the sign-in fails
   sendSession(req, res, 200, await authService.login(req.tenant!.id, req.body, meta(req)));
 }
 
@@ -54,7 +56,7 @@ export async function logout(req: Request, res: Response) {
   const access = bearer ?? cookieAccess;
   const refresh = bodyRefresh ?? cookieRefresh;
   let sessionId: string | undefined;
-  if (access) { try { sessionId = verifyAccessToken(access).sessionId; } catch { /* expired: fall back to refresh */ } }
+  if (access) { try { const auth = verifyAccessToken(access); sessionId = auth.sessionId; req.audit = { auth, resourceId: auth.userId }; } catch { /* expired: fall back to refresh */ } }
   if (sessionId) await authService.logout(req.tenant!.id, sessionId);
   else if (refresh) await authService.logoutByRefreshToken(req.tenant!.id, refresh);
   else if (!isWebClient(req)) throw AppError.unauthorized();
@@ -74,6 +76,7 @@ export async function sendEmailOtp(req: Request, res: Response) {
 
 export async function verifyEmailOtp(req: Request, res: Response) {
   const { email, code, name } = req.body;
+  req.audit = { label: maskContact(email) };
   sendSession(req, res, 200, await otpService.verifyEmailOtp(req.tenant!.id, email, code, name, meta(req)));
 }
 

@@ -58,12 +58,11 @@ Permissions should be configurable at the module and sub-module levels.
 
 ## 3. Audit Log Management
 
-Implement a centralized audit logging system covering all modules and CRUD operations.
+Implement a centralized audit logging system covering create, update and delete operations in all modules. Read actions are not logged.
 
 ### Category-wise Audit Tracking
 
 - Create
-- Read
 - Update
 - Delete
 
@@ -75,6 +74,24 @@ Implement a centralized audit logging system covering all modules and CRUD opera
 - Role type
 - Module and category details
 - Previous and updated values, wherever applicable
+- Source (Portal or Mobile) and platform (Web, Android, iOS)
+- Page or screen the action came from
+- Result (Success or Failed)
+
+### Category-wise Page Split (Portal and Mobile)
+
+Show every page where data can be changed under its category, with separate Create, Update and Delete counts for Portal and Mobile. Selecting a count opens the matching log entries.
+
+| Category | Pages | Portal | Mobile |
+|---|---|---|---|
+| Sign-in | Sign-in and registration | Yes | Yes |
+| Operations | Consultations, Astrologers, Reviews, Support tickets | Yes | No |
+| Finance | Transactions, Refunds, Astrologer payouts, Payment providers, Tax rules | Yes | No |
+| Growth | Promo codes, Campaigns, Cancellation policies, Loyalty tiers, Services & pricing | Yes | No |
+| Content | Horoscopes, Banners, CMS pages, FAQs, Notification templates | Yes | No |
+| Access | User Management, Roles & permissions | Yes | No |
+| Platform | Tenants, Subscription plans, Feature flags, Regions, Countries, Currencies, Languages | Yes | No |
+| My account | Wallet, Consultations, Birth profiles, Support | Yes | Yes |
 
 ### Additional Requirements
 

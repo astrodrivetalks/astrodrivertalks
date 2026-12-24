@@ -444,7 +444,7 @@ export const RESOURCES: ResourceConfig[] = [
   },
   {
     slug: 'audit-logs', api: 'audit-logs', label: 'Audit logs', singular: 'Audit entry', group: 'Access', icon: 'History', canCreate: false, canEdit: false,
-    description: 'Who changed what, and when.', titleKey: 'action', searchPlaceholder: 'Search action or resource',
+    description: 'Who created, updated or deleted what, in the portal and the mobile app.', titleKey: 'action', searchPlaceholder: 'Search action or resource',
     columns: [{ key: 'createdAt', label: 'Time', type: 'datetime' }, { key: 'actorId', label: 'Actor', type: 'ref', refLabel: 'name' }, { key: 'action', label: 'Action', type: 'mono' }, { key: 'resourceType', label: 'Resource' }, { key: 'resourceId', label: 'Record', type: 'mono' }, { key: 'changes', label: 'Fields', type: 'tags' }],
   },
 

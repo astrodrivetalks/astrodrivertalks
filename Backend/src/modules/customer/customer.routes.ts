@@ -13,6 +13,7 @@ import { ReviewModel } from '../catalog/catalog.models.js';
 import * as consultations from '../consultations/consultation.service.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
 import { UserModel } from '../users/user.model.js';
+import { auditChange } from '../audit/audit.middleware.js';
 import { nextCode } from '../users/counter.model.js';
 
 export const customerRouter = Router();
@@ -89,6 +90,7 @@ customerRouter.post('/wallet/recharge', can('APP_WALLET.WRITE'), asyncHandler(as
     }
     return txn.toObject();
   });
+  auditChange(req, { after: result });
   res.status(201).json({ success: true, data: { transaction: result, bonusMinor: discountMinor, demo: true } });
 }));
 
@@ -120,17 +122,23 @@ customerRouter.post('/consultations', can('APP_CONSULTATIONS.WRITE'), asyncHandl
     birthProfileId: objectId.optional(), notes: z.string().max(1000).optional(), idempotencyKey: z.string().min(8).max(80).optional(),
   }).parse(req.body);
   const c = await consultations.book(ctx(req), { ...b, idempotencyKey: b.idempotencyKey ?? crypto.randomUUID() });
+  auditChange(req, { after: c });
   res.status(201).json({ success: true, data: c });
 }));
 
 customerRouter.post('/consultations/:id/cancel', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({ reason: z.string().max(300).optional() }).parse(req.body ?? {});
-  res.json({ success: true, data: await consultations.cancel(ctx(req), String(req.params.id), b.reason) });
+  const before = await ConsultationModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id, customerId: req.auth!.userId }).lean();
+  const after = await consultations.cancel(ctx(req), String(req.params.id), b.reason);
+  auditChange(req, { before, after });
+  res.json({ success: true, data: after });
 }));
 
 customerRouter.post('/consultations/:id/review', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().max(1000).optional() }).parse(req.body);
-  res.status(201).json({ success: true, data: await consultations.review(ctx(req), String(req.params.id), b.rating, b.comment) });
+  const after = await consultations.review(ctx(req), String(req.params.id), b.rating, b.comment);
+  auditChange(req, { after });
+  res.status(201).json({ success: true, data: after });
 }));
 
 customerRouter.get('/tickets', can('APP_SUPPORT.READ'), asyncHandler(async (req, res) => {
@@ -149,6 +157,7 @@ customerRouter.post('/tickets', can('APP_SUPPORT.WRITE'), asyncHandler(async (re
     subject: b.subject, category: b.category, consultationId: b.consultationId,
     messages: [{ authorId: req.auth!.userId, authorType: 'customer', body: b.body }],
   });
+  auditChange(req, { after: t.toJSON() });
   res.status(201).json({ success: true, data: t });
 }));
 
@@ -161,5 +170,6 @@ customerRouter.post('/tickets/:id/messages', can('APP_SUPPORT.WRITE'), asyncHand
     { returnDocument: 'after' },
   ).lean();
   if (!t) throw AppError.badRequest('This ticket is closed or cannot take more replies');
+  req.audit = { label: t.subject };
   res.status(201).json({ success: true, data: t });
 }));
