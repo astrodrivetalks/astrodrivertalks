@@ -41,4 +41,10 @@ export const emailOtpVerifySchema = z.object({
   name: optionalName,
   platform,
 });
+/** An authenticator code (6 digits) or a recovery code (XXXXX-XXXXX). */
+export const mfaVerifySchema = z.object({
+  challengeToken: z.string().min(32).max(200),
+  code: z.string().transform((v) => v.replace(/\s/g, '')).pipe(z.string().regex(/^(\d{6}|[A-Za-z2-7]{5}-?[A-Za-z2-7]{5})$/, 'Enter the 6-digit code or a recovery code')),
+  platform,
+});
 export const firebaseSignInSchema = z.object({ idToken: z.string().min(100).max(8192), name: optionalName, platform });

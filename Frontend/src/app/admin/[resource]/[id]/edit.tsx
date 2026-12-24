@@ -15,6 +15,7 @@ import { TicketThread } from '@/components/admin/ticket-thread';
 import { formatDateTime } from '@/lib/format';
 import { can, moduleKey } from '@/lib/permissions';
 import { useSession } from '@/components/session/session-provider';
+import { MfaReset } from '@/components/admin/mfa-reset';
 import { RoleEditView } from '@/components/admin/role-editor';
 
 function Summary({ r, record }: { r: ResourceConfig; record: Record<string, unknown> }) {
@@ -59,6 +60,7 @@ function GenericEditView({ slug, id }: { slug: string; id: string }) {
 }
 
 function Edit({ r, id, record, editable, deletable, refOptions, replied }: { r: ResourceConfig; id: string; record: Record<string, unknown>; editable: boolean; deletable: boolean; refOptions: RefOptions; replied: boolean }) {
+  const { user } = useSession();
   const title = String(getPath(record, r.titleKey) ?? r.singular);
 
   return (
@@ -83,6 +85,7 @@ function Edit({ r, id, record, editable, deletable, refOptions, replied }: { r: 
         </div>
         <div className="space-y-6">
           <Summary r={r} record={record} />
+          {r.api === 'users' && !!record.mfaEnabledAt && user?.userType === 'super_admin' && <MfaReset userId={id} enabledAt={String(record.mfaEnabledAt)} />}
           {deletable && !!r.fields && (
             <Card className="p-6">
               <h2 className="mb-2 text-sm font-semibold text-ink-900">Delete {r.singular.toLowerCase()}</h2>

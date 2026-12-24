@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import * as authService from './auth.service.js';
+import * as mfaService from './mfa.service.js';
 import * as otpService from './otp.service.js';
 import { isFirebaseConfigured } from '../../config/firebase.js';
 import { isMailConfigured } from '../../shared/mail/mailer.js';
@@ -7,7 +8,7 @@ import { UserModel } from '../users/user.model.js';
 import { maskContact } from '../audit/audit.diff.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { verifyAccessToken } from './token.service.js';
-import { ACCESS_COOKIE, REFRESH_COOKIE, assertWebHeader, clearSessionCookies, isWebClient, readCookie, sendSession, setSessionCookies } from './cookies.js';
+import { ACCESS_COOKIE, REFRESH_COOKIE, assertWebHeader, clearSessionCookies, isWebClient, readCookie, sendSession, sendSignIn, setSessionCookies } from './cookies.js';
 
 const meta = (req: Request) => ({
   ip: req.ip,
@@ -21,7 +22,8 @@ export async function register(req: Request, res: Response) {
 
 export async function login(req: Request, res: Response) {
   req.audit = { label: maskContact(req.body.identifier) }; // who was tried, if the sign-in fails
-  sendSession(req, res, 200, await authService.login(req.tenant!.id, req.body, meta(req)));
+  const user = await authService.login(req.tenant!.id, req.body);
+  sendSignIn(req, res, await mfaService.completeSignIn(user, meta(req)));
 }
 
 export async function refresh(req: Request, res: Response) {
@@ -77,11 +79,18 @@ export async function sendEmailOtp(req: Request, res: Response) {
 export async function verifyEmailOtp(req: Request, res: Response) {
   const { email, code, name } = req.body;
   req.audit = { label: maskContact(email) };
-  sendSession(req, res, 200, await otpService.verifyEmailOtp(req.tenant!.id, email, code, name, meta(req)));
+  sendSignIn(req, res, await otpService.verifyEmailOtp(req.tenant!.id, email, code, name, meta(req)));
 }
 
 export async function firebaseSignIn(req: Request, res: Response) {
-  sendSession(req, res, 200, await otpService.firebaseSignIn(req.tenant!.id, req.body.idToken, req.body.name, meta(req)));
+  sendSignIn(req, res, await otpService.firebaseSignIn(req.tenant!.id, req.body.idToken, req.body.name, meta(req)));
+}
+
+/** Second sign-in step for accounts with admin access. After a first-time setup the response also has recovery codes. */
+export async function verifyMfa(req: Request, res: Response) {
+  const { challengeToken, code } = req.body;
+  const result = await mfaService.verifyMfa(req.tenant!.id, challengeToken, code, meta(req), (label) => { req.audit = { label }; });
+  sendSignIn(req, res, result);
 }
 
 export function otpConfig(_req: Request, res: Response) {

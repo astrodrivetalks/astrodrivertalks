@@ -11,6 +11,7 @@ const sessionSchema = new Schema(
     expiresAt: { type: Date, required: true },
     revokedAt: Date,
     lastUsedAt: Date,
+    mfaAt: Date, // when the second step was passed; admin access can't be refreshed without it
   },
   { timestamps: true, collection: 'user_sessions' },
 );

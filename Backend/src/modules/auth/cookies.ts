@@ -50,11 +50,17 @@ export function clearSessionCookies(res: Response) {
 /** Sends a sign-in result: web clients get cookies and a body without tokens; others get the tokens. */
 export function sendSession<T extends { tokens: Tokens }>(req: Request, res: Response, status: number, data: T) {
   const auth = verifyAccessToken(data.tokens.accessToken);
-  req.audit = { auth, resourceId: auth.userId };
+  req.audit = { ...req.audit, label: undefined, auth, resourceId: auth.userId };
   if (!isWebClient(req)) return res.status(status).json({ success: true, data });
   setSessionCookies(res, data.tokens);
   const { tokens, ...rest } = data;
   return res.status(status).json({ success: true, data: { ...rest, session: { expiresIn: tokens.expiresIn } } });
+}
+
+/** Sends the session, or the second step (`{ mfa }`, no tokens) that has to be passed first. */
+export function sendSignIn(req: Request, res: Response, result: { tokens: Tokens } | { mfa: unknown }) {
+  if ('mfa' in result) return res.json({ success: true, data: result });
+  return sendSession(req, res, 200, result);
 }
 
 /**

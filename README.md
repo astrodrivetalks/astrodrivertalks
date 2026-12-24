@@ -32,6 +32,8 @@ cd Native_App/customer-app && npm install && npx expo start
 ## Sign-in with a one-time code
 
 - **Phone:** Firebase Auth sends and checks the SMS code in the browser; the backend verifies the Firebase ID token (`firebase-admin`) and issues its own session. Set `FIREBASE_*` in `Backend/.env` (service account) and `NEXT_PUBLIC_FIREBASE_*` in `Frontend/.env.local` (web app config), and enable the Phone provider in the Firebase console.
+- **Google:** *Continue with Google* uses Firebase too (`/auth/firebase`). Enable the Google provider and add each site address under Firebase → Authentication → Settings → Authorized domains. No billing is needed. Staff and admins can use it once their authenticator is set up (first sign-in needs the password); they still enter the authenticator code.
+- **MFA:** accounts that can open the admin panel must also pass a Google Authenticator code. Every sign-in route answers `{ mfa: { status: 'setup' | 'verify', challengeToken } }` for them instead of `tokens`; `POST /auth/mfa/verify` with `{ challengeToken, code }` returns the tokens. The first sign-in sets up the app and shows 8 one-time recovery codes. A Super Admin can reset a lost phone on the user's page; for a locked-out Super Admin run `db:create-admin` with `RESET_MFA=true`. Set `MFA_ENCRYPTION_KEY` once, before anyone sets up MFA.
 - **Email:** Firebase has no email-code sign-in, so the backend issues 6-digit codes (HMAC-hashed, 10-minute expiry, 5 attempts, 60 s resend cooldown, 5 per hour) and sends them over `SMTP_URL`. Without SMTP in development, set `OTP_DEV_ECHO=true` to see codes on screen.
 - Codes sign in customers and astrologers only; staff accounts keep password login.
 
@@ -52,7 +54,7 @@ All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or
 | GET | `/health` | – |
 | GET | `/master/{zodiac-signs,planets,nakshatras,houses}` | – |
 | POST | `/auth/register` · `/login` · `/refresh` | – |
-| POST | `/auth/otp/email/send` · `/otp/email/verify` (email code) · `/auth/firebase` (phone, Firebase ID token) · GET `/otp/config` | – |
+| POST | `/auth/otp/email/send` · `/otp/email/verify` (email code) · `/auth/firebase` (phone or Google, Firebase ID token) · `/auth/mfa/verify` · GET `/otp/config` | – |
 | POST | `/auth/logout` · GET `/auth/me` | Bearer |
 | GET/POST | `/birth-profiles` | Bearer |
 | GET/PATCH/DELETE | `/birth-profiles/:id` | Bearer |

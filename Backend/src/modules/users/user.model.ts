@@ -23,6 +23,11 @@ const userSchema = new Schema(
       timeZone: { type: String, default: 'Asia/Kolkata' },
     },
     lastLoginAt: Date,
+    // Authenticator app (see auth/mfa.service.ts). Only mfaEnabledAt is ever returned by the API.
+    mfaEnabledAt: Date,
+    mfaSecret: { type: String, select: false }, // encrypted
+    mfaLastStep: { type: Number, select: false }, // last accepted time step, so a code works once
+    mfaRecoveryHashes: { type: [String], select: false, default: undefined },
   },
   {
     timestamps: true,
@@ -30,6 +35,9 @@ const userSchema = new Schema(
     toJSON: {
       transform: (_doc, ret: Record<string, unknown>) => {
         delete ret.passwordHash;
+        delete ret.mfaSecret;
+        delete ret.mfaLastStep;
+        delete ret.mfaRecoveryHashes;
         delete ret.__v;
         return ret;
       },

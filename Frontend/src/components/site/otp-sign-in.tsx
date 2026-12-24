@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Mail, Smartphone } from 'lucide-react';
 import { RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from 'firebase/auth';
-import { phoneSignIn, sendEmailCode, verifyEmailCode, type OtpResult } from '@/app/actions/auth';
+import { firebaseSignIn, sendEmailCode, verifyEmailCode, type OtpResult } from '@/app/actions/auth';
 import { firebaseAuth, isFirebaseWebConfigured } from '@/lib/firebase-client';
 import { FormikProvider, Form, useField, useFormik } from 'formik';
 import { Button, cx } from '@/components/ui';
@@ -26,6 +26,7 @@ const FIREBASE_ERRORS: Record<string, string> = {
   'auth/code-expired': 'That code has expired. Request a new one.',
   'auth/captcha-check-failed': 'Security check failed. Please try again.',
   'auth/operation-not-allowed': 'Phone sign-in is not enabled for this app yet.',
+  'auth/billing-not-enabled': 'Phone sign-in isn’t available right now. Please use email instead.', // the Firebase project needs the Blaze plan
   'auth/network-request-failed': 'Network error. Check your connection.',
 };
 /** Field look without the width/margin of inputCls, for side-by-side fields. */
@@ -125,7 +126,7 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
       } catch (e) {
         return setError(fbMessage(e));
       }
-      apply(await phoneSignIn(idToken.current, n, next));
+      apply(await firebaseSignIn(idToken.current, n, next));
     });
   }
 

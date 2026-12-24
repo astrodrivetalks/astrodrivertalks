@@ -1,13 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requirePermission } from '../auth/auth.middleware.js';
-import { requireAdmin } from '../../shared/middleware/requireAdmin.js';
+import { requireAdmin, requireSuperAdmin } from '../../shared/middleware/requireAdmin.js';
 import { crudRouter } from '../../shared/crud/crud.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { resources } from './resources.js';
 import { dashboardStats } from './dashboard.service.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
+import { resetMfa } from '../auth/mfa.service.js';
+import { objectId } from '../../shared/utils/zod.js';
 import { auditSummary, periodFilter } from '../audit/audit.service.js';
 import { PermissionModuleModel } from '../roles/role.model.js';
 import { MODULES, ROLE_APPS, type ModuleDef } from '../roles/permission-catalog.js';
@@ -29,6 +31,13 @@ adminRouter.post('/tickets/:id/messages', requirePermission('TICKETS.WRITE'), as
   if (!t) throw AppError.notFound('Ticket not found or thread is full');
   req.audit = { label: t.subject };
   res.status(201).json({ success: true, data: t });
+}));
+
+/** Lost phone: the user sets up a new authenticator at their next sign-in. */
+adminRouter.post('/users/:id/mfa/reset', requireSuperAdmin, asyncHandler(async (req, res) => {
+  const user = await resetMfa(req.tenant!.id, objectId.parse(req.params.id));
+  req.audit = { label: user.name };
+  res.json({ success: true, data: { reset: true } });
 }));
 
 /** Audit counts for every page by category, split into portal and mobile. The entries themselves are GET /audit-logs. */

@@ -4,7 +4,7 @@ import * as ctrl from './auth.controller.js';
 import { authenticate } from './auth.middleware.js';
 import { validate } from '../../shared/middleware/validate.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
-import { emailOtpSendSchema, emailOtpVerifySchema, firebaseSignInSchema, loginSchema, refreshSchema, registerSchema } from './auth.validation.js';
+import { emailOtpSendSchema, emailOtpVerifySchema, firebaseSignInSchema, loginSchema, mfaVerifySchema, refreshSchema, registerSchema } from './auth.validation.js';
 
 const authLimiter = limiter(15, 20);
 
@@ -19,5 +19,6 @@ authRouter.get('/otp/config', ctrl.otpConfig);
 authRouter.post('/otp/email/send', otpSendLimiter, validate({ body: emailOtpSendSchema }), asyncHandler(ctrl.sendEmailOtp));
 authRouter.post('/otp/email/verify', authLimiter, validate({ body: emailOtpVerifySchema }), asyncHandler(ctrl.verifyEmailOtp));
 authRouter.post('/firebase', authLimiter, validate({ body: firebaseSignInSchema }), asyncHandler(ctrl.firebaseSignIn));
+authRouter.post('/mfa/verify', authLimiter, validate({ body: mfaVerifySchema }), asyncHandler(ctrl.verifyMfa));
 authRouter.post('/logout', asyncHandler(ctrl.logout));
 authRouter.get('/me', authenticate, asyncHandler(ctrl.me));

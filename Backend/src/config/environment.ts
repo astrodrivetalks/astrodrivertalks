@@ -32,6 +32,8 @@ const schema = z.object({
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default('Astro Drive Talks <no-reply@astrodrivetalks.com>'),
   OTP_HASH_SECRET: z.string().min(32).optional(),
+  /** Encrypts authenticator secrets. Falls back to JWT_ACCESS_SECRET; changing whichever is used stops existing authenticators working. */
+  MFA_ENCRYPTION_KEY: z.string().min(32).optional(),
   OTP_TTL_MINUTES: z.coerce.number().int().min(2).max(30).default(10),
   /** Development only: return email OTP codes in the API response so they can be tested without SMTP. */
   OTP_DEV_ECHO: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),

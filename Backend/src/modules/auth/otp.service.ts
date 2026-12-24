@@ -5,7 +5,8 @@ import { UserModel } from '../users/user.model.js';
 import { nextCode } from '../users/counter.model.js';
 import { RoleModel } from '../roles/role.model.js';
 import { OtpChallengeModel } from './otp.model.js';
-import { issueTokens, type ClientMeta } from './auth.service.js';
+import type { ClientMeta } from './auth.service.js';
+import { completeSignIn } from './mfa.service.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { sendMail } from '../../shared/mail/mailer.js';
 import { env } from '../../config/environment.js';
@@ -15,7 +16,7 @@ import { logger } from '../../config/logger.js';
 const MAX_ATTEMPTS = 5;
 const RESEND_SECONDS = 60;
 const MAX_SENDS_PER_HOUR = 5;
-// Only these account types may sign in with a code; staff keep password login.
+// Only these account types may sign in with a code. Staff use their password or Google, plus their authenticator.
 const OTP_USER_TYPES = ['customer', 'astrologer'];
 
 const secret = () => env.OTP_HASH_SECRET ?? env.JWT_ACCESS_SECRET;
@@ -27,7 +28,7 @@ const nameRequired = () => new AppError(404, 'NAME_REQUIRED', 'No account yet. A
 /** Finds the customer for a verified email/mobile, or creates one when a name is given. */
 async function signInVerified(
   tenantId: Types.ObjectId,
-  who: { email?: string; mobile?: string; firebaseUid?: string },
+  who: { email?: string; mobile?: string; firebaseUid?: string; google?: boolean },
   name: string | undefined,
   meta: ClientMeta,
 ) {
@@ -43,20 +44,25 @@ async function signInVerified(
       ...(who.email ? { email: who.email, isEmailVerified: true } : {}),
       ...(who.mobile ? { mobile: who.mobile, isMobileVerified: true } : {}),
       ...(who.firebaseUid ? { firebaseUid: who.firebaseUid } : {}),
-      authProvider: who.mobile ? 'mobile' : 'email',
+      authProvider: who.google ? 'google' : who.mobile ? 'mobile' : 'email',
       userType: 'customer',
       roleIds: customerRole ? [customerRole._id] : [],
     });
-    return { user: user.toJSON(), tokens: await issueTokens(user, meta), isNew: true };
+    return completeSignIn(user, meta, { isNew: true });
   }
-  if (!OTP_USER_TYPES.includes(user.userType)) throw AppError.forbidden('Please sign in with your password');
+  if (!OTP_USER_TYPES.includes(user.userType)) {
+    if (!who.google) throw AppError.forbidden('Please sign in with your password');
+    // Google replaces the password, never the authenticator: that has to be set up with the password first,
+    // otherwise the Google account alone would be enough to get in.
+    if (!user.mfaEnabledAt) throw new AppError(403, 'PASSWORD_REQUIRED', 'This is a staff account. Sign in with your password once to set up Google Authenticator. After that you can use Google too.');
+  }
   if (user.status !== 'active') throw AppError.forbidden('Account is not active');
   if (who.mobile) user.isMobileVerified = true;
   if (who.email) user.isEmailVerified = true;
   if (who.firebaseUid && !user.firebaseUid) user.firebaseUid = who.firebaseUid;
   user.lastLoginAt = new Date();
   await user.save();
-  return { user: user.toJSON(), tokens: await issueTokens(user, meta), isNew: false };
+  return completeSignIn(user, meta, { isNew: false });
 }
 
 // ---- Email OTP --------------------------------------------------------------
@@ -107,21 +113,27 @@ export async function verifyEmailOtp(tenantId: Types.ObjectId, email: string, co
   return signInVerified(tenantId, { email }, name, meta);
 }
 
-// ---- Phone OTP (Firebase) -------------------------------------------------
+// ---- Phone OTP and Google (Firebase) -------------------------------------------------
 
 export async function firebaseSignIn(tenantId: Types.ObjectId, idToken: string, name: string | undefined, meta: ClientMeta) {
-  if (!isFirebaseConfigured()) throw new AppError(503, 'FIREBASE_NOT_CONFIGURED', 'Phone sign-in is not configured');
+  if (!isFirebaseConfigured()) throw new AppError(503, 'FIREBASE_NOT_CONFIGURED', 'Phone and Google sign-in are not configured');
   let decoded: DecodedIdToken;
   try {
     decoded = await (await firebaseAuth()).verifyIdToken(idToken, true);
   } catch (err) {
     logger.info({ err: (err as Error).message }, 'Firebase token rejected');
-    throw AppError.unauthorized('Phone verification failed or expired. Please try again.');
-  }
-  if (decoded.firebase.sign_in_provider !== 'phone' || !decoded.phone_number) {
-    throw AppError.badRequest('Only phone verification is supported here');
+    throw AppError.unauthorized('Verification failed or expired. Please try again.');
   }
   // Tokens older than 10 minutes are not accepted for sign-in.
-  if (Date.now() / 1000 - decoded.auth_time > 600) throw AppError.unauthorized('Verification expired. Please request a new code.');
-  return signInVerified(tenantId, { mobile: decoded.phone_number, firebaseUid: decoded.uid }, name, meta);
+  if (Date.now() / 1000 - decoded.auth_time > 600) throw AppError.unauthorized('Verification expired. Please try again.');
+  const provider = decoded.firebase.sign_in_provider;
+  if (provider === 'phone' && decoded.phone_number) {
+    return signInVerified(tenantId, { mobile: decoded.phone_number, firebaseUid: decoded.uid }, name, meta);
+  }
+  if (provider === 'google.com' && decoded.email && decoded.email_verified) {
+    const email = decoded.email.toLowerCase();
+    const googleName = typeof decoded.name === 'string' ? decoded.name.trim().slice(0, 100) : '';
+    return signInVerified(tenantId, { email, firebaseUid: decoded.uid, google: true }, name ?? (googleName || email.split('@')[0]), meta);
+  }
+  throw AppError.badRequest('Only phone and Google sign-in are supported here');
 }

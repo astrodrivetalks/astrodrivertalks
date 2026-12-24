@@ -1,6 +1,7 @@
 /**
  * Creates or resets the platform Super Admin for the default tenant.
  * Usage: ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run db:create-admin
+ * Add RESET_MFA=true if the authenticator app was lost: a new one is set up at the next sign-in.
  */
 import argon2 from 'argon2';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
@@ -9,6 +10,7 @@ import { logger } from '../config/logger.js';
 import { TenantModel } from '../modules/tenants/tenant.model.js';
 import { RoleModel } from '../modules/roles/role.model.js';
 import { UserModel } from '../modules/users/user.model.js';
+import { resetMfa } from '../modules/auth/mfa.service.js';
 import { nextCode } from '../modules/users/counter.model.js';
 
 const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -31,6 +33,7 @@ const existing = await UserModel.findOne({ tenantId: tenant._id, email });
 if (existing) {
   existing.set({ passwordHash, userType: 'super_admin', roleIds: roles.map((r) => r._id), status: 'active' });
   await existing.save();
+  if (process.env.RESET_MFA === 'true') await resetMfa(tenant._id, String(existing._id));
   logger.info({ email }, 'Super Admin updated (password reset)');
 } else {
   await UserModel.create({

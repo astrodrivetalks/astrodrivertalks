@@ -7,6 +7,7 @@ import { upgradeLegacy } from '../roles/permission-catalog.js';
 import { SessionModel } from './session.model.js';
 import { generateRefreshToken, hashToken, signAccessToken } from './token.service.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import { hasAdminAccess } from '../../shared/middleware/requireAdmin.js';
 import { env } from '../../config/environment.js';
 import type { LoginInput, RegisterInput } from './auth.validation.js';
 
@@ -18,7 +19,7 @@ export type ClientMeta = { ip?: string; userAgent?: string; platform: 'web' | 'a
  */
 const DEFAULT_ROLE: Record<string, string> = { customer: 'CUSTOMER', astrologer: 'ASTROLOGER' };
 
-async function resolveRoles(user: { tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] }) {
+export async function resolveRoles(user: { tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] }) {
   const fields = { code: 1, app: 1, permissionCodes: 1 };
   const roles = await RoleModel.find({ _id: { $in: user.roleIds } }, fields).lean();
   const hasAppRole = roles.some((r) => r.app === 'app' || ['CUSTOMER', 'ASTROLOGER'].includes(r.code));
@@ -32,6 +33,7 @@ async function resolveRoles(user: { tenantId: Types.ObjectId; userType: string; 
 export async function issueTokens(
   user: { _id: Types.ObjectId; tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] },
   meta: ClientMeta,
+  { mfa = false } = {},
 ) {
   const refreshToken = generateRefreshToken();
   const session = await SessionModel.create({
@@ -41,6 +43,7 @@ export async function issueTokens(
     ip: meta.ip,
     userAgent: meta.userAgent,
     platform: meta.platform,
+    mfaAt: mfa ? new Date() : undefined,
     expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
   });
   const { roles, permissions } = await resolveRoles(user);
@@ -81,7 +84,8 @@ export async function register(tenantId: Types.ObjectId, input: RegisterInput, m
   return { user: user.toJSON(), tokens: await issueTokens(user, meta) };
 }
 
-export async function login(tenantId: Types.ObjectId, input: LoginInput, meta: ClientMeta) {
+/** Checks the password. The caller finishes the sign-in with completeSignIn (mfa.service.ts). */
+export async function login(tenantId: Types.ObjectId, input: LoginInput) {
   const identifier = input.identifier.toLowerCase();
   const query = identifier.startsWith('+') ? { mobile: identifier } : { email: identifier };
   const user = await UserModel.findOne({ tenantId, ...query }).select('+passwordHash');
@@ -94,7 +98,7 @@ export async function login(tenantId: Types.ObjectId, input: LoginInput, meta: C
 
   user.lastLoginAt = new Date();
   await user.save();
-  return { user: user.toJSON(), tokens: await issueTokens(user, meta) };
+  return user;
 }
 
 /** Rotates the refresh token: the old session is revoked and a new one issued. */
@@ -107,7 +111,10 @@ export async function refresh(tenantId: Types.ObjectId, refreshToken: string, me
 
   const user = await UserModel.findOne({ _id: session.userId, tenantId });
   if (!user || user.status !== 'active') throw AppError.unauthorized('Account is not active');
-  return issueTokens(user, { ...meta, platform: session.platform ?? meta.platform });
+  // Sessions from before MFA, or from before the account was given admin access, have to sign in again.
+  const { permissions } = await resolveRoles(user);
+  if (!session.mfaAt && hasAdminAccess({ userType: user.userType, permissions })) throw AppError.unauthorized('Please sign in again with your authenticator code');
+  return issueTokens(user, { ...meta, platform: session.platform ?? meta.platform }, { mfa: !!session.mfaAt });
 }
 
 export async function logout(tenantId: Types.ObjectId, sessionId: string) {

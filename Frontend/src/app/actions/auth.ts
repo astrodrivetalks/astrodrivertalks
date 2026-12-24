@@ -9,7 +9,16 @@ import { go } from '@/lib/nav';
 
 export type LoginState = { error?: string; identifier?: string };
 
-interface SignInResponse { user: { userType: UserType }; tokens: Tokens; isNew?: boolean }
+interface SignedIn { user: { userType: UserType }; tokens: Tokens; isNew?: boolean; recoveryCodes?: string[] }
+interface MfaChallenge { status: 'verify' | 'setup'; challengeToken: string; secret?: string; otpauthUrl?: string }
+/** Accounts with admin access get a challenge for their authenticator app instead of tokens. */
+type SignInResponse = SignedIn | { mfa: MfaChallenge };
+
+// ---- Second step (authenticator app) -----------------------------------------------
+export type MfaRequest = MfaChallenge & { next: string };
+let mfaHandler: ((r: MfaRequest) => void) | null = null;
+/** Registered by <MfaGate>, which shows the step whichever sign-in option led to it. */
+export const setMfaHandler = (h: typeof mfaHandler) => { mfaHandler = h; };
 
 /** Emails pass through; mobiles become E.164 (a bare 10-digit number is taken as Indian, +91). */
 function normalizeIdentifier(raw: string): string {
@@ -29,6 +38,28 @@ function signedIn(tokens: Tokens, destination: string) {
   go(destination);
 }
 
+const landing = (res: SignedIn, next: string) =>
+  safeNext(next) || (res.isNew ? '/account/profiles/new?welcome=1' : homeFor({ userType: res.user.userType, permissions: permissionsFromToken(res.tokens.accessToken) }));
+
+function finishSignIn(res: SignInResponse, next: string) {
+  if ('mfa' in res) mfaHandler?.({ ...res.mfa, next });
+  else signedIn(res.tokens, landing(res, next));
+}
+
+/** `finish` is returned with new recovery codes: call it once the user has saved them. */
+export async function verifyMfaCode({ challengeToken, next }: MfaRequest, code: string): Promise<{ error?: string; expired?: boolean; recoveryCodes?: string[]; finish?: () => void }> {
+  try {
+    const res = await apiFetch<SignedIn>('/auth/mfa/verify', { method: 'POST', body: JSON.stringify({ challengeToken, code, platform: 'web' }) });
+    const finish = () => signedIn(res.tokens, landing(res, next));
+    if (res.recoveryCodes) return { recoveryCodes: res.recoveryCodes, finish };
+    finish();
+    return {};
+  } catch (err) {
+    if (err instanceof ApiError) return { error: err.message, expired: err.code === 'MFA_EXPIRED' };
+    return { error: unreachable(err) };
+  }
+}
+
 const unreachable = (err: unknown) => (err instanceof Error ? err.message : 'Could not reach the server. Please try again.');
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
@@ -39,7 +70,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
   try {
     const res = await apiFetch<SignInResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password, platform: 'web' }) });
-    signedIn(res.tokens, next || homeFor({ userType: res.user.userType, permissions: permissionsFromToken(res.tokens.accessToken) }));
+    finishSignIn(res, next);
     return {};
   } catch (err) {
     if (err instanceof ApiError) {
@@ -69,7 +100,7 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   if (Object.keys(fieldErrors).length) return { fieldErrors, values };
 
   try {
-    const res = await apiFetch<SignInResponse>('/auth/register', {
+    const res = await apiFetch<SignedIn>('/auth/register', {
       method: 'POST',
       body: JSON.stringify({ name: values.name, password, platform: 'web', ...(values.email ? { email: values.email } : {}), ...(values.mobile ? { mobile: values.mobile } : {}) }),
     });
@@ -85,13 +116,14 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   }
 }
 
-// ---- OTP sign-in (email codes from the backend, phone codes via Firebase) ----------
+// ---- OTP sign-in (email codes from the backend, phone codes and Google via Firebase) ----------
 
-export type OtpResult = { error?: string; needName?: boolean; resendIn?: number; devCode?: string; sent?: boolean };
+export type OtpResult = { error?: string; needName?: boolean; resendIn?: number; devCode?: string; sent?: boolean; usePassword?: boolean };
 
 function otpError(err: unknown): OtpResult {
   if (err instanceof ApiError) {
     if (err.code === 'NAME_REQUIRED') return { needName: true };
+    if (err.code === 'PASSWORD_REQUIRED') return { error: err.message, usePassword: true };
     const retry = (err.details as { retryAfter?: number } | undefined)?.retryAfter;
     if (err.status === 400 && err.code === 'BAD_REQUEST') return { error: Object.values(err.details ?? {})[0]?.[0] ?? err.message };
     return { error: err.message, ...(retry ? { resendIn: retry } : {}) };
@@ -111,7 +143,7 @@ export async function sendEmailCode(email: string): Promise<OtpResult> {
 async function finishOtp(path: string, body: Record<string, unknown>, next: string): Promise<OtpResult> {
   try {
     const res = await apiFetch<SignInResponse>(path, { method: 'POST', body: JSON.stringify({ ...body, platform: 'web' }) });
-    signedIn(res.tokens, safeNext(next) || (res.isNew ? '/account/profiles/new?welcome=1' : homeFor({ userType: res.user.userType, permissions: permissionsFromToken(res.tokens.accessToken) })));
+    finishSignIn(res, next);
     return {};
   } catch (err) {
     return otpError(err);
@@ -122,6 +154,7 @@ export async function verifyEmailCode(email: string, code: string, name: string 
   return finishOtp('/auth/otp/email/verify', { email, code, ...(name ? { name } : {}) }, next);
 }
 
-export async function phoneSignIn(idToken: string, name: string | undefined, next: string) {
+/** Phone or Google, proven by a Firebase ID token. */
+export async function firebaseSignIn(idToken: string, name: string | undefined, next: string) {
   return finishOtp('/auth/firebase', { idToken, ...(name ? { name } : {}) }, next);
 }

@@ -40,6 +40,9 @@ export const otpCodeSchema = (needName: boolean, needCode: boolean) => yup.objec
   code: needCode ? t().required('Enter the 6-digit code.').matches(/^\d{6}$/, 'The code has 6 digits.') : t(),
 });
 
+export const mfaCodeSchema = yup.object({ code: t().required('Enter the 6-digit code.').matches(/^\d{6}$/, 'The code has 6 digits.') });
+export const recoveryCodeSchema = yup.object({ code: t().required('Enter a recovery code.').matches(/^[A-Za-z2-7]{5}-?[A-Za-z2-7]{5}$/, 'Recovery codes look like ABCDE-FGH23.') });
+
 const today = () => new Date().toISOString().slice(0, 10);
 export const birthProfileSchema = yup.object({
   profileName: t().required('Give this profile a name.').max(80, 'At most 80 characters.'),

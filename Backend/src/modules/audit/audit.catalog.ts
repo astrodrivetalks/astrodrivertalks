@@ -40,13 +40,15 @@ const VERBS: Record<string, { crud: Crud; verb: string }> = {
   messages: { crud: 'update', verb: 'reply' },
   cancel: { crud: 'update', verb: 'cancel' },
   review: { crud: 'create', verb: 'review' },
+  reset: { crud: 'update', verb: 'mfa-reset' },
   recharge: { crud: 'create', verb: 'recharge' },
 };
 const AUTH: Record<string, { crud: Crud; verb: string }> = {
   '/auth/register': { crud: 'create', verb: 'register' },
   '/auth/login': { crud: 'create', verb: 'login' },
   '/auth/otp/email/verify': { crud: 'create', verb: 'login-email-code' },
-  '/auth/firebase': { crud: 'create', verb: 'login-phone' },
+  '/auth/firebase': { crud: 'create', verb: 'login-phone-or-google' },
+  '/auth/mfa/verify': { crud: 'create', verb: 'login-authenticator' },
   '/auth/logout': { crud: 'delete', verb: 'logout' },
 };
 
