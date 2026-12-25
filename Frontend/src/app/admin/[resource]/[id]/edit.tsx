@@ -9,6 +9,7 @@ import { QueryView } from '@/components/session/query-view';
 import { toApiError } from '@/lib/api/browser';
 import { useApi } from '@/lib/api/use-api';
 import { Alert, Button, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
+import { AstrologerRedirect, editsInUserManagement } from '@/components/admin/astrologer-redirect';
 import { PageHeader } from '@/components/admin/page-header';
 import { ResourceForm } from '@/components/admin/resource-form';
 import { useRefOptions, type RefOptions } from '@/components/admin/ref-options';
@@ -42,8 +43,10 @@ function Summary({ r, record }: { r: ResourceConfig; record: Record<string, unkn
 
 export function EditView({ slug, id }: { slug: string; id: string }) {
   const account = useSearchParams().get('account');
+  const { user } = useSession();
   if (slug === 'roles') return <RoleEditView id={id} />;
   if (slug === 'staff' && account === 'none') return <UnlinkedAstrologerView id={id} />;
+  if (slug === 'astrologers' && editsInUserManagement(user)) return <AstrologerRedirect id={id} />;
   return <GenericEditView slug={slug} id={id} />;
 }
 
@@ -135,7 +138,7 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
           {fields ? (
             <Card className="p-6 md:p-8">
               {/* The key reloads a form kept in memory once its record has changed, so old values can't overwrite newer ones. */}
-              <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={values} otherValues={otherValues(record)} action={action ?? saveResource.bind(null, r.slug, id, fields)} cancelHref={`/admin/${r.slug}`} isEdit refOptions={refOptions} />
+              <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={values} otherValues={otherValues(record)} action={action ?? saveResource.bind(null, r.slug, id, fields)} cancelHref={`/admin/${r.slug}${r.slug === 'staff' && record.userType === 'astrologer' ? '?userType=astrologer' : ''}`} isEdit refOptions={refOptions} />
             </Card>
           ) : (
             <Card className="p-6"><pre className="overflow-x-auto text-xs text-ink-800">{JSON.stringify(record, null, 2)}</pre></Card>

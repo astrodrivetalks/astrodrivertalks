@@ -50,7 +50,8 @@ async function submit(slug: string, path: string, method: 'POST' | 'PATCH', body
     return { error: err instanceof Error ? err.message : 'Something went wrong.' };
   }
   invalidate();
-  go(`/admin/${slug}?saved=1`);
+  // User Management returns to the Astrologer tab after saving an astrologer.
+  go(`/admin/${slug}?${slug === 'staff' && body.userType === 'astrologer' ? 'userType=astrologer&' : ''}saved=1`);
   return {};
 }
 
