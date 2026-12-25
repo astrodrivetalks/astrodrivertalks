@@ -39,7 +39,7 @@ export async function dashboardStats(tenantId: Types.ObjectId, canRead: (module:
       { $group: { _id: null, n: { $sum: 1 }, sum: { $sum: '$amountMinor' } } },
     ]),
     SupportTicketModel.countDocuments({ tenantId, status: { $in: ['open', 'in_progress'] } }),
-    TransactionModel.find({ tenantId }).sort({ createdAt: -1 }).limit(8).populate('userId', 'name').lean(),
+    TransactionModel.find({ tenantId }).sort({ createdAt: -1 }).limit(8).populate('userId', 'name photoUrl').lean(),
     AstrologerModel.find({ tenantId, status: 'approved' }, { displayName: 1, slug: 1, photoUrl: 1, rating: 1, consultationCount: 1, isOnline: 1, specializations: 1 })
       .sort({ consultationCount: -1, rating: -1 }).limit(5).lean(),
     ConsultationModel.aggregate<{ _id: string; n: number; sum: number }>([

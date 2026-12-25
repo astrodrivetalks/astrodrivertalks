@@ -42,16 +42,38 @@ function toBody(fields: Field[], fd: FormData, isEdit: boolean, body: Record<str
   return body;
 }
 
-async function submit(slug: string, path: string, method: 'POST' | 'PATCH', body: Record<string, unknown>): Promise<FormState> {
+/** Why the photo of a record created just now wasn't saved, by record id. Its edit page shows it. */
+export const photoErrors = new Map<string, string>();
+
+/** The upload stores the file and writes its address to the record (an astrologer: account and profile). */
+async function uploadPhoto(api: string, id: string, photo: File) {
+  const body = new FormData();
+  body.append('file', photo);
+  await apiFetch(`/admin/${api}/${id}/photo`, { method: 'PUT', body });
+}
+
+async function submit(slug: string, path: string, method: 'POST' | 'PATCH', body: Record<string, unknown>, photo?: FormDataEntryValue | null): Promise<FormState> {
+  let saved: { _id?: string } | undefined;
   try {
-    await apiFetch(path, { method, body: JSON.stringify(body) });
+    saved = await apiFetch(path, { method, body: JSON.stringify(body) });
   } catch (err) {
     if (err instanceof ApiError) return { error: err.message, fieldErrors: err.details };
     return { error: err instanceof Error ? err.message : 'Something went wrong.' };
   }
+  if (photo instanceof File && saved?._id) {
+    try {
+      await uploadPhoto(getResource(slug)!.api, saved._id, photo);
+    } catch (err) {
+      // The record exists now, so creating it again would fail: continue on its page, where the photo can be added.
+      photoErrors.set(saved._id, err instanceof Error ? err.message : 'Something went wrong.');
+      invalidate();
+      go(`/admin/${slug}/${saved._id}`);
+      return {};
+    }
+  }
   invalidate();
-  // User Management returns to the Astrologer tab after saving an astrologer.
-  go(`/admin/${slug}?${slug === 'staff' && body.userType === 'astrologer' ? 'userType=astrologer&' : ''}saved=1`);
+  // User Management returns to the tab of the astrologer or customer that was saved.
+  go(`/admin/${slug}?${slug === 'staff' && ['astrologer', 'customer'].includes(String(body.userType)) ? `userType=${body.userType}&` : ''}saved=1`);
   return {};
 }
 
@@ -60,7 +82,7 @@ export async function saveResource(slug: string, id: string | null, fields: Fiel
   if (!r || !fields) return { error: 'Unknown module' };
   const body = toBody(fields, fd, !!id, id ? {} : { ...r.fixedQuery });
   const withProfile = body.astrologer ? '/astrologer' : ''; // account and astrologer profile, saved together
-  return submit(slug, `/admin/${r.api}${id ? `/${id}` : ''}${withProfile}`, id ? 'PATCH' : 'POST', body);
+  return submit(slug, `/admin/${r.api}${id ? `/${id}` : ''}${withProfile}`, id ? 'PATCH' : 'POST', body, id ? null : fd.get('photo'));
 }
 
 /** User Management form of an astrologer without an account. With an email, the API creates and links the account. */

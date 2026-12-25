@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, type Field, type ResourceConfig } from '@/lib/admin/resources';
-import { deleteQuestion, deleteResource, saveResource, saveUnlinkedAstrologer, type FormState } from '@/app/actions/admin';
+import { deleteQuestion, deleteResource, photoErrors, saveResource, saveUnlinkedAstrologer, type FormState } from '@/app/actions/admin';
 import { QueryView } from '@/components/session/query-view';
 import { toApiError } from '@/lib/api/browser';
 import { useApi } from '@/lib/api/use-api';
@@ -141,11 +141,13 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
         actions={record.status !== undefined ? <StatusBadge value={record.status} /> : undefined}
       />
       {replied && <div className="mb-4"><Alert tone="success">Reply sent to the customer.</Alert></div>}
+      {!photo && photoErrors.has(id) && <div className="mb-4"><Alert tone="warning">{title} was created, but the photo wasn’t saved: {photoErrors.get(id)!.replace(/\.$/, '')}. You can add it again on this page.</Alert></div>}
       {notice && <div className="mb-4"><Alert tone="info">{notice}</Alert></div>}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           {fields ? (
             <Card className="p-6 md:p-8">
+              {hasPhoto && <div className="mb-6"><PhotoEditor path={`/admin/${isAccount ? 'users' : 'astrologers'}/${id}/photo`} name={title} photo={photo} hint="Shown in a circle next to the name. Saved straight away, without Save changes." /></div>}
               {/* The key reloads a form kept in memory once its record has changed, so old values can't overwrite newer ones. */}
               <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={values} otherValues={otherValues(record)} action={action ?? saveResource.bind(null, r.slug, id, fields)} cancelHref={`/admin/${r.slug}${r.slug === 'staff' && record.userType === 'astrologer' ? '?userType=astrologer' : ''}`} isEdit refOptions={refOptions} />
             </Card>
@@ -155,7 +157,6 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
           {r.slug === 'tickets' && <TicketThread id={id} canReply={editable} messages={(record.messages as never[]) ?? []} />}
         </div>
         <div className="space-y-6">
-          {hasPhoto && <Card className="p-6"><PhotoEditor path={`/admin/${isAccount ? 'users' : 'astrologers'}/${id}/photo`} name={title} photo={photo} hint="Saved straight away." /></Card>}
           <Summary r={r} record={{ ...record, photoUrl: photo }} />
           {r.api === 'users' && !!record.mfaEnabledAt && user?.userType === 'super_admin' && <MfaReset userId={id} enabledAt={String(record.mfaEnabledAt)} />}
           {deletable && !!r.fields && !(r.api === 'users' && (record.status === 'deleted' || id === user?.id)) && (

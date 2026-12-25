@@ -22,13 +22,15 @@ export function Cell({ row, col }: { row: Record<string, unknown>; col: Column }
     case 'person':
       return (
         <span className="flex items-center gap-3">
-          <Avatar name={String(v ?? '')} photo={row.photoUrl as string | undefined} size={34} online={row.isOnline as boolean | undefined} />
+          <Avatar name={String(v ?? '')} photo={getPath(row, col.photoKey ?? 'photoUrl') as string | undefined} size={34} online={row.isOnline as boolean | undefined} />
           <span className="font-semibold text-ink-900">{String(v ?? '—')}</span>
         </span>
       );
     case 'ref': {
       const ref = v as Record<string, unknown> | undefined;
-      return ref && typeof ref === 'object' ? <span>{String(ref[col.refLabel ?? 'name'] ?? '—')}</span> : empty;
+      if (!ref || typeof ref !== 'object') return empty;
+      const name = String(ref[col.refLabel ?? 'name'] ?? '—');
+      return <span className="inline-flex items-center gap-2.5"><Avatar name={name} photo={ref.photoUrl as string | undefined} size={30} /><span>{name}</span></span>; // every ref column is a person
     }
     case 'tags': {
       const arr = Array.isArray(v) ? v : [];

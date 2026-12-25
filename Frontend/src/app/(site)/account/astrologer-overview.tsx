@@ -64,7 +64,7 @@ export function AstrologerOverview() {
             <ul className="space-y-2">
               {d.items.map((r) => (
                 <li key={r._id} className="rounded-2xl border border-line p-3">
-                  <p className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold text-ink-900">{r.customerName ?? 'Customer'}</span><Stars value={r.rating} /></p>
+                  <p className="flex items-center justify-between gap-3 text-sm"><span className="flex items-center gap-2.5 font-semibold text-ink-900"><Avatar name={r.customerName ?? 'Customer'} photo={r.customerPhotoUrl} size={32} />{r.customerName ?? 'Customer'}</span><Stars value={r.rating} /></p>
                   {r.comment && <p className="mt-1 line-clamp-2 text-sm text-ink-800">{r.comment}</p>}
                 </li>
               ))}

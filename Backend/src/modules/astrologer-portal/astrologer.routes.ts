@@ -66,11 +66,12 @@ astrologerRouter.get('/reviews', can('APP_ASTRO_REVIEWS.READ'), asyncHandler(asy
   const { page: p = 1, limit = 20 } = page.parse(req.query);
   const filter = { tenantId: req.tenant!.id, astrologerId: { $in: await astrologerIdsOf(ctx(req)) }, status: 'published' as const };
   const [items, groups] = await Promise.all([
-    ReviewModel.find(filter, { rating: 1, comment: 1, customerName: 1, createdAt: 1 }).sort({ createdAt: -1 }).skip((p - 1) * limit).limit(limit).lean(),
+    ReviewModel.find(filter, { rating: 1, comment: 1, customerName: 1, customerId: 1, createdAt: 1 }).sort({ createdAt: -1 }).skip((p - 1) * limit).limit(limit)
+      .populate<{ customerId: { photoUrl?: string | null } | null }>('customerId', 'photoUrl').lean(),
     ReviewModel.aggregate<{ _id: number; n: number }>([{ $match: filter }, { $group: { _id: '$rating', n: { $sum: 1 } } }]),
   ]);
   const count = (rating: number) => groups.find((g) => g._id === rating)?.n ?? 0;
   const total = groups.reduce((sum, g) => sum + g.n, 0);
   const average = total ? Math.round((groups.reduce((sum, g) => sum + g._id * g.n, 0) / total) * 10) / 10 : 0;
-  res.json({ success: true, data: { items, total, page: p, limit, average, counts: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: count(rating) })) } });
+  res.json({ success: true, data: { items: items.map(({ customerId, ...r }) => ({ ...r, customerPhotoUrl: customerId?.photoUrl })), total, page: p, limit, average, counts: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: count(rating) })) } });
 }));

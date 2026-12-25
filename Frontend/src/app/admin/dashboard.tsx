@@ -21,7 +21,7 @@ interface DashboardData {
   revenue?: Record<string, Bucket>;
   refunds?: { pendingCount: number; pendingAmountMinor: number };
   support?: { openTickets: number };
-  recentTransactions?: { _id: string; code: string; type: string; netMinor: number; status: string; createdAt: string; userId?: { name: string } }[];
+  recentTransactions?: { _id: string; code: string; type: string; netMinor: number; status: string; createdAt: string; userId?: { name: string; photoUrl?: string } }[];
   topAstrologers?: { _id: string; displayName: string; photoUrl?: string; rating: number; consultationCount: number; isOnline: boolean; specializations: string[] }[];
   daily?: { date: string; consultations: number; amountMinor: number }[];
 }
@@ -202,7 +202,7 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
               {d.recentTransactions.map((t) => (
                 <tr key={t._id} className="border-b border-line last:border-0">
                   <td className="px-6 py-3"><Link href={`/admin/transactions/${t._id}`} className="font-mono text-xs hover:underline">{t.code}</Link><p className="text-xs text-ink-600">{formatDateTime(t.createdAt)}</p></td>
-                  <td className="px-3 py-3">{t.userId?.name ?? '—'}</td>
+                  <td className="px-3 py-3">{t.userId ? <span className="flex items-center gap-2.5"><Avatar name={t.userId.name} photo={t.userId.photoUrl} size={30} />{t.userId.name}</span> : '—'}</td>
                   <td className="px-3 py-3 text-ink-800">{humanize(t.type)}</td>
                   <td className="px-3 py-3 text-right font-semibold tabular">{formatMoney(t.netMinor)}</td>
                   <td className="px-6 py-3"><StatusBadge value={t.status} /></td>

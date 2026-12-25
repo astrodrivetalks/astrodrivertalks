@@ -44,5 +44,5 @@ export interface Payout {
   _id: string; code: string; periodFrom?: string; periodTo?: string; grossMinor: number; commissionMinor?: number; taxWithheldMinor?: number; netMinor: number;
   status: string; reference?: string; createdAt: string;
 }
-export interface MyReview { _id: string; rating: number; comment?: string; customerName?: string; createdAt: string }
+export interface MyReview { _id: string; rating: number; comment?: string; customerName?: string; customerPhotoUrl?: string; createdAt: string }
 export interface MyReviews { items: MyReview[]; total: number; page: number; limit: number; average: number; counts: { rating: number; count: number }[] }

@@ -83,7 +83,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
               {reviews.map((r) => (
                 <li key={r._id} className="py-4">
                   <div className="flex items-center justify-between">
-                    <p className="font-semibold text-ink-900">{r.customerName ?? 'Customer'}</p>
+                    <p className="flex items-center gap-2.5 font-semibold text-ink-900"><Avatar name={r.customerName ?? 'Customer'} size={36} />{r.customerName ?? 'Customer'}</p>{/* initials only: anyone can open this page */}
                     <span className="text-sm text-warning" aria-label={`${r.rating} out of 5`}>{'★'.repeat(r.rating)}<span className="text-line">{'★'.repeat(5 - r.rating)}</span></span>
                   </div>
                   {r.comment && <p className="mt-1.5 text-sm text-ink-800">{r.comment}</p>}
