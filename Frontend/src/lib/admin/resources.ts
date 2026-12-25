@@ -15,6 +15,11 @@ export interface Field {
   clearable?: boolean; // saving it empty removes the value (other fields stay unchanged when left empty)
   wide?: boolean;
   /** For refs: while `field` has the value `equals`, the option with this code is always ticked and the others are hidden. */
+  /** Only shown, checked and saved while `field` has the value `equals`. */
+  showWhen?: { field: string; equals: string };
+  /** While `field` has the value `equals`, only a Super Admin sees this field on an existing record. The API hides it too. */
+  privateWhen?: { field: string; equals: string; help: string };
+  section?: string; // fields with the same section are grouped under this heading
   fixedWhen?: { field: string; equals: string; code: string };
   lookup?: 'customers' | 'astrologers' | 'astrologer-accounts' | 'roles'; // for ref/refs: /admin/lookups list to load options from
 }
@@ -42,6 +47,7 @@ export interface ResourceConfig {
   searchPlaceholder?: string;
 }
 
+const ASTROLOGER_CONTACT = { field: 'userType', equals: 'astrologer', help: 'Used to sign in and as the private contact on the astrologer profile. Only Super Admins can see it.' };
 const PUBLISH = ['draft', 'in_review', 'published', 'archived'];
 const LANGS = ['en', 'ta', 'hi', 'te', 'ml', 'kn'];
 const SIGNS = ['MESHA', 'VRISHABHA', 'MITHUNA', 'KARKA', 'SIMHA', 'KANYA', 'TULA', 'VRISCHIKA', 'DHANUS', 'MAKARA', 'KUMBHA', 'MEENA'];
@@ -87,8 +93,8 @@ export const RESOURCES: ResourceConfig[] = [
     fields: [
       { name: 'displayName', label: 'Display name', type: 'text', required: true },
       { name: 'slug', label: 'Profile URL slug', type: 'text', required: true, help: 'Lowercase, e.g. ravi-kumar' },
-      { name: 'phone', label: 'Phone number (private)', type: 'text', placeholder: '+919876543210', superAdminOnly: true, clearable: true, help: 'Only Super Admins can see this.' },
-      { name: 'email', label: 'Email (private)', type: 'email', superAdminOnly: true, clearable: true, help: 'Only Super Admins can see this. The astrologer can sign in with Google or an email code using this address.' },
+      { name: 'phone', label: 'Phone number (private)', type: 'text', placeholder: '+919876543210', superAdminOnly: true, clearable: true, help: 'Only Super Admins can see this. Also changes the mobile of the sign-in account, if there is one.' },
+      { name: 'email', label: 'Email (private)', type: 'email', superAdminOnly: true, clearable: true, help: 'Only Super Admins can see this. The astrologer can sign in with Google or an email code using this address. Also changes the email of the sign-in account, if there is one.' },
       { name: 'userId', label: 'Sign-in account', type: 'ref', lookup: 'astrologer-accounts', clearable: true, wide: true, help: 'The account this astrologer signs in with to answer chats and calls. Leave it empty to link it automatically the first time they sign in with the private email above. An account chosen here is never replaced.' },
       { name: 'headline', label: 'Headline', type: 'text', wide: true },
       { name: 'bio', label: 'Biography', type: 'textarea', wide: true },
@@ -429,11 +435,11 @@ export const RESOURCES: ResourceConfig[] = [
       { key: 'status', label: 'Account', type: 'status' }, { key: 'lastLoginAt', label: 'Last login', type: 'datetime' }],
     filters: [{ key: 'userType', label: 'Type', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer', 'customer'], tabs: true }, { key: 'status', label: 'Account', options: [...USER_STATUS, 'no_account'] }],
     fields: [
-      { name: 'name', label: 'Full name', type: 'text', required: true }, { name: 'email', label: 'Email', type: 'email', required: true },
-      { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…' }, { name: 'userType', label: 'Account type', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true },
+      { name: 'name', label: 'Full name', type: 'text', required: true }, { name: 'email', label: 'Email', type: 'email', required: true, privateWhen: ASTROLOGER_CONTACT },
+      { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…', privateWhen: ASTROLOGER_CONTACT }, { name: 'userType', label: 'Account type', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true },
       { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, fixedWhen: { field: 'userType', equals: 'astrologer', code: 'ASTROLOGER' }, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
       { name: 'password', label: 'Password', type: 'password', help: 'At least 10 characters. Leave blank to keep the current password.' },
-      { name: 'status', label: 'Status', type: 'select', options: USER_STATUS },
+      { name: 'status', label: 'Account status', type: 'select', options: USER_STATUS },
     ],
   },
   {
@@ -523,3 +529,13 @@ export const RESOURCES: ResourceConfig[] = [
 
 export const GROUP_ORDER = ['Operations', 'Finance', 'Growth', 'Content', 'Access', 'Platform'];
 export const getResource = (slug: string) => RESOURCES.find((r) => r.slug === slug);
+
+/** The astrologer form as part of an account form: saved with the account, and using its email and mobile. */
+const ASTROLOGER_PROFILE: Field[] = getResource('astrologers')!.fields!.filter((f) => !['userId', 'email', 'phone'].includes(f.name))
+  .map((f) => ({ ...f, name: `astrologer.${f.name}`, section: 'Astrologer profile', showWhen: { field: 'userType', equals: 'astrologer' } }));
+const ACCOUNT_AND_PROFILE = [...getResource('staff')!.fields!, ...ASTROLOGER_PROFILE];
+
+/** User Management also edits the astrologer profile, for people who may change astrologers. */
+export const formFields = (r: ResourceConfig, canEditAstrologers: boolean): Field[] | undefined =>
+  (r.slug === 'staff' && canEditAstrologers ? ACCOUNT_AND_PROFILE : r.fields);
+export const isShown = (f: Field, valueOf: (field: string) => unknown) => !f.showWhen || valueOf(f.showWhen.field) === f.showWhen.equals;

@@ -7,6 +7,7 @@ import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { resources } from './resources.js';
 import { dashboardStats } from './dashboard.service.js';
+import { createAstrologerAccount, getAccountProfile, updateAstrologerAccount } from './astrologer-account.js';
 import { lookup } from './lookups.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
 import { userDirectory } from '../users/user.directory.js';
@@ -43,6 +44,17 @@ adminRouter.post('/tickets/:id/messages', requirePermission('TICKETS.WRITE'), as
 /** The User Management list: accounts and astrologers together. Editing uses /users and /astrologers. */
 adminRouter.get('/user-directory', requirePermission('USERS.READ'), asyncHandler(async (req, res) => {
   res.json({ success: true, data: await userDirectory(req) });
+}));
+
+/** An astrologer's account and profile saved together. Needs access to both User Management and Astrologers. */
+adminRouter.post('/users/astrologer', requirePermission('USERS.WRITE'), requirePermission('ASTROLOGERS.WRITE'), asyncHandler(async (req, res) => {
+  res.status(201).json({ success: true, data: await createAstrologerAccount(req) });
+}));
+adminRouter.get('/users/:id/astrologer', requirePermission('USERS.READ'), requirePermission('ASTROLOGERS.READ'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await getAccountProfile(req) });
+}));
+adminRouter.patch('/users/:id/astrologer', requirePermission('USERS.WRITE'), requirePermission('ASTROLOGERS.WRITE'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await updateAstrologerAccount(req) });
 }));
 
 /** Lost phone: the user sets up a new authenticator at their next sign-in. */

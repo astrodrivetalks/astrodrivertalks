@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { FormikProvider, Form, setIn, useField, useFormikContext } from 'formik';
-import type { Field } from '@/lib/admin/resources';
+import { isShown, type Field } from '@/lib/admin/resources';
 import type { FormState } from '@/app/actions/admin';
 import { useActionFormik } from '@/lib/forms/formik';
 import { yup } from '@/lib/forms/schemas';
@@ -15,6 +15,8 @@ import { humanize } from '@/lib/format';
 type Option = { value: string; label: string; code?: string };
 const get = (obj: unknown, path: string): unknown =>
   path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), obj);
+
+const isPrivate = (f: Field, values: unknown) => !!f.privateWhen && get(values, f.privateWhen.field) === f.privateWhen.equals;
 
 /**
  * For a field with `fixedWhen`: the option that is always ticked, and the only others to show. Those are extra roles the
@@ -53,6 +55,7 @@ const emptyToUndef = (v: unknown, orig: unknown) => (orig === '' || orig === nul
 /** Yup rule for one admin field, from its type, options and `required` flag. */
 function ruleFor(f: Field, isEdit: boolean): yup.AnySchema {
   const need = `${f.label} is required.`;
+  const leaf = f.name.split('.').at(-1);
   switch (f.type) {
     case 'boolean': return yup.boolean();
     case 'refs': return yup.array(yup.string());
@@ -76,9 +79,9 @@ function ruleFor(f: Field, isEdit: boolean): yup.AnySchema {
       if (f.type === 'select' && f.options) s = s.oneOf(['', ...f.options], `Choose a valid ${f.label.toLowerCase()}.`);
       if (f.type === 'datetime' || f.type === 'date') s = s.test('date', `Enter a valid ${f.type === 'date' ? 'date' : 'date and time'}.`, (v) => !v || !Number.isNaN(new Date(v).getTime()));
       if (f.type === 'tags') s = s.test('tags', 'Separate items with commas.', (v) => !v || v.split(',').every((t) => t.trim().length <= 60));
-      if (f.placeholder?.startsWith('+') || f.name === 'mobile') s = s.transform((v: string) => v.replace(/[\s-]/g, '')).matches(/^\+[1-9]\d{7,14}$/, { message: 'Use +countrycode format, e.g. +919876543210.', excludeEmptyString: true });
-      if (f.name === 'slug') s = s.matches(/^[a-z0-9-]+$/, { message: 'Lowercase letters, numbers and dashes.', excludeEmptyString: true });
-      if (f.name === 'code' && f.placeholder && /^[A-Z_]+$/.test(f.placeholder)) s = s.matches(/^[A-Za-z0-9_-]+$/, { message: 'Letters, numbers, - and _ only.', excludeEmptyString: true });
+      if (f.placeholder?.startsWith('+') || leaf === 'mobile') s = s.transform((v: string) => v.replace(/[\s-]/g, '')).matches(/^\+[1-9]\d{7,14}$/, { message: 'Use +countrycode format, e.g. +919876543210.', excludeEmptyString: true });
+      if (leaf === 'slug') s = s.matches(/^[a-z0-9-]+$/, { message: 'Lowercase letters, numbers and dashes.', excludeEmptyString: true });
+      if (leaf === 'code' && f.placeholder && /^[A-Z_]+$/.test(f.placeholder)) s = s.matches(/^[A-Za-z0-9_-]+$/, { message: 'Letters, numbers, - and _ only.', excludeEmptyString: true });
       return f.required ? s.required(need) : s;
     }
   }
@@ -100,7 +103,7 @@ function buildSchema(fields: Field[], isEdit: boolean) {
 }
 
 export function ResourceForm({
-  fields, values, action, cancelHref, isEdit, refOptions, readOnly = false,
+  fields, values, action, cancelHref, isEdit, refOptions, otherValues, readOnly = false,
 }: {
   fields: Field[];
   values?: Record<string, unknown>;
@@ -108,15 +111,20 @@ export function ResourceForm({
   cancelHref: string;
   isEdit: boolean;
   refOptions: Record<string, Option[]>;
+  /** A second stored value for a field, offered next to it. */
+  otherValues?: Record<string, string>;
   /** Shows the record without letting it be changed (Read without Write). */
   readOnly?: boolean;
 }) {
   const isSuper = useSession().user?.userType === 'super_admin';
   const visible = useMemo(() => fields.filter((f) => (!f.superAdminOnly || isSuper) && !(isEdit && f.createOnly) && !(readOnly && f.type === 'password')), [fields, isEdit, readOnly, isSuper]);
   const initialValues = useMemo(() => visible.reduce<Record<string, unknown>>((acc, f) => setIn(acc, f.name, toInputValue(f, get(values, f.name))), {}), [visible, values]);
-  const validationSchema = useMemo(() => buildSchema(visible, isEdit), [visible, isEdit]);
+  const showing = useCallback((v: unknown) => visible.filter((f) => isShown(f, (k) => get(v, k)) && !(isEdit && !isSuper && isPrivate(f, v))), [visible, isEdit, isSuper]);
+  const validationSchema = useMemo(() => yup.lazy((v) => buildSchema(showing(v), isEdit)), [showing, isEdit]);
   const { formik, state } = useActionFormik<Record<string, unknown>, FormState>({
     initialValues, validationSchema, action,
+    // Next keeps visited pages in memory, so without this the next "New" form would open with these details, password included.
+    onResult: (result, helpers) => { if (!isEdit && !result.error && !result.fieldErrors) helpers.resetForm(); },
     // Save what the form shows: the fixed option, plus the extra ones still ticked.
     prepare: (fd, v) => {
       for (const f of visible) {
@@ -129,7 +137,9 @@ export function ResourceForm({
     },
   });
   // The API reports nested problems on the parent key (e.g. "rates"), so show those on each child field too.
-  const serverError = (name: string) => state.fieldErrors?.[name.split('.')[0]]?.join(' ');
+  const serverError = (name: string) => Object.entries(state.fieldErrors ?? {}).find(([k]) => name === k || name.startsWith(`${k}.`))?.[1]?.join(' ');
+  const shown = showing(formik.values);
+  const sections = [...new Set(shown.map((f) => f.section))];
 
   return (
     <FormikProvider value={formik}>
@@ -139,9 +149,14 @@ export function ResourceForm({
           <p role="alert" className="rounded-2xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">Please fix the highlighted fields.</p>
         )}
         {readOnly && <p className="text-sm text-ink-600">View only. Your role can’t change this record.</p>}
-        <fieldset disabled={readOnly} className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
-          {visible.map((f) => <AdminField key={f.name} f={f} isEdit={isEdit} options={refOptions[f.name] ?? []} serverError={serverError(f.name)} />)}
-        </fieldset>
+        {sections.map((section) => (
+          <fieldset key={section ?? ''} disabled={readOnly} className={cx('min-w-0', section && 'border-t border-line pt-6')}>
+            {section && <legend className="float-left mb-5 w-full text-lg font-semibold text-ink-900">{section}</legend>}
+            <div className="clear-both grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+              {shown.filter((f) => f.section === section).map((f) => <AdminField key={f.name} f={f} isEdit={isEdit} options={refOptions[f.name] ?? []} other={otherValues?.[f.name]} serverError={serverError(f.name)} />)}
+            </div>
+          </fieldset>
+        ))}
         {!readOnly && <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
           <Link href={cancelHref} className="rounded-full px-5 py-2.5 text-sm font-semibold text-ink-800 hover:bg-fundo">Cancel</Link>
           <Button type="submit" disabled={formik.isSubmitting}>{formik.isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create'}</Button>
@@ -151,7 +166,7 @@ export function ResourceForm({
   );
 }
 
-function AdminField({ f, isEdit, options, serverError }: { f: Field; isEdit: boolean; options: Option[]; serverError?: string }) {
+function AdminField({ f, isEdit, options, other, serverError }: { f: Field; isEdit: boolean; options: Option[]; other?: string; serverError?: string }) {
   const [field, , helpers] = useField(f.type === 'boolean' ? { name: f.name, type: 'checkbox' } : f.name);
   const { values, initialValues } = useFormikContext();
   const err = useFieldError(f.name) ?? serverError;
@@ -184,7 +199,7 @@ function AdminField({ f, isEdit, options, serverError }: { f: Field; isEdit: boo
   const value = (field.value ?? '') as string;
   const choice = f.type === 'refs' ? fixedChoice(f, options, values, initialValues) : undefined;
   const shown = choice ? [choice.fixed, ...choice.extras] : options;
-  const help = choice ? `${choice.fixed.label} is set automatically for this account type.${choice.extras.length ? ' Untick the other roles to remove them.' : ''}` : f.help;
+  const help = choice ? `${choice.fixed.label} is set automatically for this account type.${choice.extras.length ? ' Untick the other roles to remove them.' : ''}` : isPrivate(f, values) ? f.privateWhen!.help : f.help;
   return (
     <div className={cx(f.wide && 'md:col-span-2')}>
       <label htmlFor={id} className="text-sm font-medium text-ink-900">
@@ -219,6 +234,12 @@ function AdminField({ f, isEdit, options, serverError }: { f: Field; isEdit: boo
         />
       )}
       {(err || help) && <p id={`${id}-hint`} className={cx('mt-1.5 text-xs', err ? 'font-medium text-danger' : 'text-ink-600')}>{err ?? help}</p>}
+      {other && other !== value && (
+        <p className="mt-1.5 text-xs text-ink-900">
+          The astrologer profile has <strong className="break-all">{other}</strong>. Saving replaces it with the value above.{' '}
+          <button type="button" onClick={() => helpers.setValue(other)} className="font-semibold underline underline-offset-2">Use this instead</button>
+        </p>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Overview } from './overview';
+import { AccountHome } from './account-home';
 
 export const metadata: Metadata = { title: 'My account' };
 
@@ -7,5 +7,5 @@ export const metadata: Metadata = { title: 'My account' };
 export const instant = false;
 
 export default function AccountPage() {
-  return <Overview />;
+  return <AccountHome />;
 }

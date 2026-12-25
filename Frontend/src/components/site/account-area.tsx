@@ -6,7 +6,7 @@ import { useSession } from '@/components/session/session-provider';
 import { useApi } from '@/lib/api/use-api';
 import { can } from '@/lib/permissions';
 import { homeFor } from '@/lib/auth';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, humanize } from '@/lib/format';
 import { Avatar, ButtonLink } from '@/components/ui';
 
 /** Header sign-in buttons, or the signed-in user's avatar and wallet balance (loaded in the browser). */
@@ -32,7 +32,10 @@ export function AccountArea() {
       )}
       <Link href={homeFor(user)} className="flex items-center gap-2 rounded-full p-0.5 pr-3 hover:bg-ink-900/5" aria-label="Your account">
         <Avatar name={user.name} size={34} />
-        <span className="hidden text-sm font-semibold text-ink-900 md:inline">{user.name.split(' ')[0]}</span>
+        <span className="hidden leading-tight md:block">
+          <span className="block text-sm font-semibold text-ink-900">{user.name.split(' ')[0]}</span>
+          <span className="block text-xs whitespace-nowrap text-ink-600">{humanize(user.userType)}</span>
+        </span>
       </Link>
     </>
   );

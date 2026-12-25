@@ -20,7 +20,7 @@ export function Overview() {
   // Only load the sections this user's role allows; the rest are left out of the page.
   const show = { wallet: can(user, 'APP_WALLET', 'READ'), cons: can(user, 'APP_CONSULTATIONS', 'READ'), profiles: can(user, 'APP_BIRTH_PROFILES', 'READ') };
   const w = useApi<WalletSummary>(show.wallet ? '/me/wallet' : null);
-  const c = useApi<Paged<MyConsultation>>(show.cons ? `/me/consultations?limit=20${user?.userType === 'astrologer' ? '&as=astrologer' : ''}` : null);
+  const c = useApi<Paged<MyConsultation>>(show.cons ? '/me/consultations?limit=20' : null);
   const p = useApi<Paged<BirthProfile>>(show.profiles ? '/birth-profiles?limit=3' : null);
   const ready = (!show.wallet || w.data) && (!show.cons || c.data) && (!show.profiles || p.data);
   const all = ready ? { wallet: w.data, cons: c.data, profiles: p.data } : undefined;
@@ -33,11 +33,11 @@ export function Overview() {
       </>
     );
   }
-  return <QueryView q={q} skeleton={SKELETON}>{({ wallet, cons, profiles }) => <OverviewBody user={user} isAstrologer={user?.userType === 'astrologer'} wallet={wallet} cons={cons} profiles={profiles} />}</QueryView>;
+  return <QueryView q={q} skeleton={SKELETON}>{({ wallet, cons, profiles }) => <OverviewBody user={user} wallet={wallet} cons={cons} profiles={profiles} />}</QueryView>;
 }
 
-function OverviewBody({ user, isAstrologer, wallet, cons, profiles }: { user: { name: string } | null; isAstrologer: boolean; wallet?: WalletSummary; cons?: Paged<MyConsultation>; profiles?: Paged<BirthProfile> }) {
-  const otherName = (c: MyConsultation) => (isAstrologer ? c.customerId?.name ?? 'Customer' : c.astrologerId?.displayName ?? 'Astrologer');
+function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string } | null; wallet?: WalletSummary; cons?: Paged<MyConsultation>; profiles?: Paged<BirthProfile> }) {
+  const otherName = (c: MyConsultation) => c.astrologerId?.displayName ?? 'Astrologer';
   const upcoming = (cons?.items ?? []).filter((c) => ['requested', 'confirmed', 'in_progress'].includes(c.status));
   const completed = (cons?.items ?? []).filter((c) => c.status === 'completed').length;
 
@@ -86,7 +86,7 @@ function OverviewBody({ user, isAstrologer, wallet, cons, profiles }: { user: { 
               ))}
             </ul>
           ) : (
-            <EmptyState title="Nothing booked" description={isAstrologer ? 'New bookings from customers appear here.' : 'Find an astrologer who is online now.'} action={!isAstrologer && <RequirePermission module="APP_CONSULTATIONS" action="WRITE" fallback={null}><ButtonLink href="/astrologers" size="sm">Browse astrologers</ButtonLink></RequirePermission>} />
+            <EmptyState title="Nothing booked" description="Find an astrologer who is online now." action={<RequirePermission module="APP_CONSULTATIONS" action="WRITE" fallback={null}><ButtonLink href="/astrologers" size="sm">Browse astrologers</ButtonLink></RequirePermission>} />
           )}
         </Card>}
 

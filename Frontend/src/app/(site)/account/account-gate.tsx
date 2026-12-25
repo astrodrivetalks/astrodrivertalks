@@ -16,7 +16,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
     <RequireUser fallback={<Fallback />}>
       {(user) => (
         <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-24 lg:self-start">
+          <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
             <div className="mb-4 hidden items-center gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 lg:flex">
               <Avatar name={user.name} size={44} />
               <div className="min-w-0">

@@ -5,6 +5,7 @@ import { AppError } from '../errors/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { escapeRegex, flatten } from '../utils/flatten.js';
 import { auditChange } from '../../modules/audit/audit.middleware.js';
+import { CONTACT_FIELDS, hideAstrologerContact } from '../../modules/users/contact-privacy.js';
 import { nextCode } from '../../modules/users/counter.model.js';
 import { moduleKey, type Action } from '../../modules/roles/permission-catalog.js';
 
@@ -41,6 +42,8 @@ export interface CrudResource {
    * They are returned when a Super Admin opens one record, never in lists, and the audit log hides their values.
    */
   superAdminFields?: string[];
+  /** Replaces the plain `{ field: regex }` search, e.g. to keep a value from being found by people who may not see it. */
+  searchCondition?: (req: Request) => (field: string, rx: RegExp) => Record<string, unknown>;
 }
 
 const listQuery = z.object({
@@ -76,6 +79,9 @@ export function crudRouter(r: CrudResource) {
     const after = c.after && Object.fromEntries(Object.entries(c.after).filter(([k]) => !restricted.includes(k)));
     auditChange(req, { ...c, after });
     for (const field of restricted) if (c.touched?.includes(field)) req.audit!.changes!.push({ field, to: '[hidden]' });
+    if (r.name === 'users' && c.after?.userType === 'astrologer') {
+      req.audit!.changes = req.audit!.changes!.map((x) => (CONTACT_FIELDS.includes(x.field) ? { field: x.field, to: '[hidden]' } : x));
+    }
   };
   const scopeFilter = (req: Request) => (r.scope === 'tenant' ? { tenantId: req.tenant!.id } : {});
   const updateSchema = r.update ?? r.create.partial();
@@ -97,16 +103,17 @@ export function crudRouter(r: CrudResource) {
     }
     if (q && r.searchFields?.length) {
       const rx = new RegExp(escapeRegex(q), 'i');
-      filter.$or = r.searchFields.map((f) => ({ [f]: rx }));
+      const condition = r.searchCondition?.(req) ?? ((f: string) => ({ [f]: rx }));
+      filter.$or = r.searchFields.map((f) => condition(f, rx));
     }
-    if (sort && restricted.includes(sort.replace(/^-/, ''))) throw AppError.badRequest('Cannot sort by this field'); // the order would hint at the values
+    if (sort && (restricted.includes(sort.replace(/^-/, '')) || (r.name === 'users' && !isSuper(req) && CONTACT_FIELDS.includes(sort.replace(/^-/, ''))))) throw AppError.badRequest('Cannot sort by this field'); // the order would hint at the values
     const sortSpec = sort ? { [sort.replace(/^-/, '')]: sort.startsWith('-') ? -1 : 1 } : (r.defaultSort ?? { createdAt: -1 });
 
     const [items, total] = await Promise.all([
       withPopulate(r.model.find(filter, r.projection).sort(sortSpec as Record<string, 1 | -1>).skip((page - 1) * limit).limit(limit)).lean(),
       r.model.countDocuments(filter),
     ]);
-    res.json({ success: true, data: { items, total, page, limit } });
+    res.json({ success: true, data: { items: hideAstrologerContact(req, items), total, page, limit } });
   }));
 
   router.get('/:id', guard(r, 'READ'), asyncHandler(async (req, res) => {
@@ -114,7 +121,7 @@ export function crudRouter(r: CrudResource) {
     if (restricted.length && isSuper(req)) one.select(restricted.map((f) => `+${f}`).join(' '));
     const doc = await withPopulate(one).lean();
     if (!doc) throw AppError.notFound();
-    res.json({ success: true, data: doc });
+    res.json({ success: true, data: hideAstrologerContact(req, doc) });
   }));
 
   if (r.readOnly) return router;
@@ -130,7 +137,7 @@ export function crudRouter(r: CrudResource) {
     if (r.beforeCreate) data = await r.beforeCreate(data, req);
     const doc = await r.model.create(data);
     audit(req, { after: doc.toJSON(), touched: Object.keys(data) });
-    res.status(201).json({ success: true, data: doc.toJSON() });
+    res.status(201).json({ success: true, data: hideAstrologerContact(req, doc.toJSON()) });
   }));
 
   router.patch('/:id', guard(r, 'WRITE'), asyncHandler(async (req, res) => {
@@ -148,7 +155,7 @@ export function crudRouter(r: CrudResource) {
     if (!doc) throw AppError.notFound();
     if (r.afterUpdate) await r.afterUpdate(prev, doc, req);
     audit(req, { before: prev, after: doc.toJSON(), touched: Object.keys(data) });
-    res.json({ success: true, data: doc.toJSON() });
+    res.json({ success: true, data: hideAstrologerContact(req, doc.toJSON()) });
   }));
 
   if (r.allowDelete !== false) {

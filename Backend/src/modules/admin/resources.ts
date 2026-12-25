@@ -6,6 +6,8 @@ import { TenantModel } from '../tenants/tenant.model.js';
 import { RoleModel } from '../roles/role.model.js';
 import { beforeCreateRole, beforeDeleteRole, beforeUpdateRole, roleCreateSchema, roleUpdateSchema } from '../roles/role.admin.js';
 import { UserModel, USER_TYPES } from '../users/user.model.js';
+import { accountSearch } from '../users/contact-privacy.js';
+import { syncProfileContact } from './astrologer-contact.js';
 import { beforeCreateUser, beforeUpdateUser } from '../users/user.admin.js';
 import { clearAccessCache } from '../auth/access.service.js';
 import { CountryModel, CurrencyModel, LanguageModel, RegionModel } from '../geography/geography.models.js';
@@ -25,8 +27,8 @@ import { periodFilter } from '../audit/audit.service.js';
 
 const s = z.string().trim();
 const opt = (t: z.ZodType) => t.optional();
-const userRef = { path: 'userId', select: 'name email mobile userCode' };
-const customerRef = { path: 'customerId', select: 'name email mobile userCode' };
+const userRef = { path: 'userId', select: 'name email mobile userCode userType' };
+const customerRef = { path: 'customerId', select: 'name email mobile userCode userType' };
 const astrologerRef = { path: 'astrologerId', select: 'displayName slug code' };
 const checkPercent = (d: Record<string, unknown>) => {
   if (d.discountType === 'percent' && Number(d.value) > 100) throw AppError.badRequest('Validation failed', { value: ['Percent must be 0–100'] });
@@ -86,7 +88,7 @@ export const resources: CrudResource[] = [
 
   // ───────── Access ─────────
   {
-    name: 'users', model: UserModel, scope: 'tenant', allowDelete: false,
+    name: 'users', model: UserModel, scope: 'tenant', allowDelete: false, searchCondition: accountSearch,
     searchFields: ['name', 'email', 'mobile', 'userCode'], filterFields: ['userType', 'status'],
     create: z.object({
       name: s.min(2), email: opt(z.email().toLowerCase()), mobile: opt(s.regex(/^\+[1-9]\d{7,14}$/, 'Use +countrycode format')),
@@ -106,12 +108,13 @@ export const resources: CrudResource[] = [
     name: 'audit-logs', model: AuditLogModel, scope: 'tenant', readOnly: true,
     searchFields: ['action', 'actorName', 'resourceType', 'resourceId', 'resourceLabel'],
     filterFields: ['resourceType', 'actorType', 'group', 'module', 'crud', 'source', 'platform', 'outcome'], listFilter: periodFilter,
-    create: z.object({}), populate: [{ path: 'actorId', select: 'name email userCode' }],
+    create: z.object({}), populate: [{ path: 'actorId', select: 'name email userCode userType' }],
   },
 
   // ───────── Business ─────────
   {
     name: 'astrologers', model: AstrologerModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'AST' }, superAdminFields: ['phone', 'email'],
+    beforeCreate: syncProfileContact, beforeUpdate: syncProfileContact,
     populate: [{ path: 'userId', select: 'name userCode' }], // not the account's email or mobile: those need access to User Management
     searchFields: ['displayName', 'code', 'city', 'specializations', 'languages'], filterFields: ['status', 'kycStatus', 'isOnline', 'featured'],
     create: z.object({

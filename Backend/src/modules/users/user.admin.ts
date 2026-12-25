@@ -38,6 +38,10 @@ export async function beforeUpdateUser(data: Data, req: Request) {
   if (!isSuper(req)) {
     if (data.userType === 'super_admin') throw AppError.forbidden('Only a Super Admin can grant Super Admin');
     if (target.userType === 'super_admin') throw AppError.forbidden('Only a Super Admin can change a Super Admin account');
+    if (target.userType === 'astrologer') { // their contact details are private (contact-privacy.ts)
+      if (data.email !== undefined || data.mobile !== undefined) throw AppError.forbidden("Only a Super Admin can change an astrologer's email or mobile");
+      if (data.userType && data.userType !== 'astrologer') throw AppError.forbidden('Only a Super Admin can change the type of an astrologer account');
+    }
     // Changing the email or password of someone with more access would be a way to take over that access.
     const { permissions } = await resolveRoles(target as { tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] });
     if (missingPermissions(req.auth!.permissions, permissions).length) throw AppError.forbidden("You can't change an account that has more access than you");

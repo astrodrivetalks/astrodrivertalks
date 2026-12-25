@@ -3,6 +3,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { escapeRegex } from '../../shared/utils/flatten.js';
 import { AstrologerModel } from '../catalog/catalog.models.js';
+import { accountSearch, hideAstrologerContact } from './contact-privacy.js';
 import { USER_TYPES, UserModel } from './user.model.js';
 
 /** Shown as the status of an astrologer who has no sign-in account, and accepted as a status filter. */
@@ -34,7 +35,7 @@ export async function userDirectory(req: Request) {
   const accountMatch: Record<string, unknown> = { tenantId, ...(userType ? { userType } : {}), ...(status ? { status } : {}) };
   if (rx) {
     const owners = astrologers ? await AstrologerModel.distinct('userId', profileMatch) : [];
-    accountMatch.$or = [...['name', 'email', 'mobile', 'userCode'].map((f) => ({ [f]: rx })), { _id: { $in: owners } }];
+    accountMatch.$or = [...['name', 'email', 'mobile', 'userCode'].map((f) => accountSearch(req)(f, rx)), { _id: { $in: owners } }];
   }
   const withoutAccount = astrologers && (!userType || userType === 'astrologer') && (!status || status === NO_ACCOUNT);
 
@@ -62,5 +63,5 @@ export async function userDirectory(req: Request) {
     if (!own.length) return r;
     return { ...r, astrologer: { displayName: own.map((p) => p.displayName).join(', '), specializations: [...new Set(own.flatMap((p) => p.specializations))], status: own[0].status } };
   });
-  return { items, total: result?.total[0]?.n ?? 0, page, limit };
+  return { items: hideAstrologerContact(req, items), total: result?.total[0]?.n ?? 0, page, limit };
 }

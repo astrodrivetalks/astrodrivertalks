@@ -66,7 +66,7 @@ export const HOUSES = [
   { number: 12, name: 'Vyaya (Loss)', significations: ['expenses', 'foreign lands', 'liberation'] },
 ];
 
-import { ALL_CODES, codes, keysOf } from '../modules/roles/permission-catalog.js';
+import { ALL_CODES, appKeysFor, codes, keysOf } from '../modules/roles/permission-catalog.js';
 
 const R = ['SHOW', 'READ'] as const;
 const full = (...keys: string[]) => codes(keys);
@@ -82,8 +82,8 @@ export const TENANT_ROLES = [
   { code: 'CONTENT_EDITOR', name: 'Content Editor', app: 'admin', description: 'Content and promotions', permissionCodes: [...read('DASHBOARD'), ...full('HOROSCOPES', 'BANNERS', 'PAGES', 'FAQS', 'NOTIFICATION_TEMPLATES', 'PROMO_CODES', 'CAMPAIGNS', 'LOYALTY_TIERS'), ...read('ASTROLOGERS')] },
   { code: 'SUPPORT_AGENT', name: 'Support Agent', app: 'admin', description: 'Support tickets with read access to customers', permissionCodes: [...read('DASHBOARD'), ...full('TICKETS'), ...read('USERS', 'CONSULTATIONS', 'TRANSACTIONS', 'REFUNDS')] },
   { code: 'AUDITOR', name: 'Auditor (read-only)', app: 'admin', description: 'Sees everything, changes nothing', permissionCodes: read(...ADMIN) },
-  { code: 'ASTROLOGER', name: 'Astrologer', app: 'app', description: 'Astrologer account on the website and app', permissionCodes: full(...keysOf('app')) },
-  { code: 'CUSTOMER', name: 'Customer', app: 'app', description: 'Customer account on the website and app', permissionCodes: full(...keysOf('app')) },
+  { code: 'ASTROLOGER', name: 'Astrologer', app: 'app', description: 'Astrologer account on the website and app', permissionCodes: full(...appKeysFor('ASTROLOGER')) },
+  { code: 'CUSTOMER', name: 'Customer', app: 'app', description: 'Customer account on the website and app', permissionCodes: full(...appKeysFor('CUSTOMER')) },
 ];
 
 export { ALL_CODES };

@@ -109,4 +109,13 @@ export const roleSchema = (isNew: boolean) => yup.object({
   description: t().max(300, 'At most 300 characters.'),
 });
 
+export const astrologerProfileSchema = yup.object({
+  headline: t().max(140, 'At most 140 characters.'),
+  bio: t().max(4000, 'At most 4,000 characters.'),
+  city: t().max(80, 'At most 80 characters.'),
+  experienceYears: t().matches(/^\d{1,2}$/, { message: 'Enter whole years, 0 to 80.', excludeEmptyString: true }).test('max', 'Enter whole years, 0 to 80.', (v) => !v || Number(v) <= 80),
+  languages: yup.array(yup.string().required()).min(1, 'Choose at least one language.'),
+  specializations: yup.array(yup.string().required()).min(1, 'Choose at least one.'),
+});
+
 export { yup };

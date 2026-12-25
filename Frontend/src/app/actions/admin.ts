@@ -4,7 +4,7 @@
 import { ApiError } from '@/lib/api/errors';
 import { apiFetch, invalidate } from '@/lib/api/browser';
 import { go } from '@/lib/nav';
-import { getResource, type Field } from '@/lib/admin/resources';
+import { getResource, isShown, type Field } from '@/lib/admin/resources';
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string[]> };
 
@@ -33,17 +33,18 @@ function parseField(f: Field, fd: FormData): unknown {
   }
 }
 
-export async function saveResource(slug: string, id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+export async function saveResource(slug: string, id: string | null, fields: Field[] | undefined, _prev: FormState, fd: FormData): Promise<FormState> {
   const r = getResource(slug);
-  if (!r?.fields) return { error: 'Unknown module' };
+  if (!r || !fields) return { error: 'Unknown module' };
   const body: Record<string, unknown> = { ...(id ? {} : r.fixedQuery) };
-  for (const f of r.fields) {
-    if (id && f.createOnly) continue;
+  for (const f of fields) {
+    if ((id && f.createOnly) || !isShown(f, (k) => fd.get(k))) continue;
     const v = id && f.clearable && fd.get(f.name) === '' ? null : parseField(f, fd);
     if (v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) setPath(body, f.name, v);
   }
+  const withProfile = body.astrologer ? '/astrologer' : ''; // account and astrologer profile, saved together
   try {
-    await apiFetch(`/admin/${r.api}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    await apiFetch(`/admin/${r.api}${id ? `/${id}` : ''}${withProfile}`, { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) });
   } catch (err) {
     if (err instanceof ApiError) return { error: err.message, fieldErrors: err.details };
     return { error: err instanceof Error ? err.message : 'Something went wrong.' };

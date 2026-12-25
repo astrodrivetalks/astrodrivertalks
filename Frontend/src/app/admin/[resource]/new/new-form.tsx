@@ -1,6 +1,8 @@
 'use client';
 
-import { getResource } from '@/lib/admin/resources';
+import { formFields, getResource } from '@/lib/admin/resources';
+import { can } from '@/lib/permissions';
+import { useSession } from '@/components/session/session-provider';
 import { saveResource } from '@/app/actions/admin';
 import { Card, Skeleton } from '@/components/ui';
 import { PageHeader } from '@/components/admin/page-header';
@@ -15,13 +17,14 @@ export function NewForm({ slug }: { slug: string }) {
 
 function GenericNewForm({ slug }: { slug: string }) {
   const r = getResource(slug)!;
-  const refOptions = useRefOptions(r.fields);
+  const fields = formFields(r, can(useSession().user, 'ASTROLOGERS', 'WRITE'));
+  const refOptions = useRefOptions(fields);
   return (
     <>
       <PageHeader title={`New ${r.singular.toLowerCase()}`} crumbs={[{ label: 'Admin', href: '/admin' }, { label: r.label, href: `/admin/${r.slug}` }, { label: 'New' }]} />
       <Card className="max-w-4xl p-6 md:p-8">
         {refOptions ? (
-          <ResourceForm fields={r.fields!} action={saveResource.bind(null, r.slug, null)} cancelHref={`/admin/${r.slug}`} isEdit={false} refOptions={refOptions} />
+          <ResourceForm fields={fields!} action={saveResource.bind(null, r.slug, null, fields)} cancelHref={`/admin/${r.slug}`} isEdit={false} refOptions={refOptions} />
         ) : <Skeleton className="h-96" />}
       </Card>
     </>

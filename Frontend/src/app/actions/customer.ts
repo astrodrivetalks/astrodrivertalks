@@ -159,3 +159,19 @@ export async function replyTicket(id: string, _p: FormState, fd: FormData): Prom
   invalidate();
   return { ok: 'Message sent.' };
 }
+
+// ---- Astrologer's own profile --------------------------------------------
+export async function saveMyProfile(id: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const years = str(fd, 'experienceYears');
+  try {
+    await apiFetch(`/me/astrologer/profiles/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        headline: str(fd, 'headline'), bio: str(fd, 'bio'), city: str(fd, 'city'), gender: str(fd, 'gender'), ...(years ? { experienceYears: Number(years) } : {}),
+        languages: fd.getAll('languages').map(String), specializations: fd.getAll('specializations').map(String),
+      }),
+    });
+  } catch (e) { return fail(e); }
+  invalidate();
+  return { ok: 'Profile saved.' };
+}

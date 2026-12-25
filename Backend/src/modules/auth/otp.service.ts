@@ -26,6 +26,13 @@ const sameHash = (a: string, b: string) => a.length === b.length && crypto.timin
 
 const nameRequired = () => new AppError(404, 'NAME_REQUIRED', 'No account yet. Add your name to create one.');
 
+/**
+ * Accounts are found by email or mobile; the Firebase ID only records who last proved it, and is unique. When an admin
+ * moves an email or mobile to another account the ID stays behind, so it is taken off that account first.
+ */
+const releaseFirebaseUid = (tenantId: Types.ObjectId, firebaseUid: string) =>
+  UserModel.updateMany({ tenantId, firebaseUid }, { $unset: { firebaseUid: 1 } });
+
 /** Finds the customer for a verified email/mobile, or creates one when a name is given. */
 async function signInVerified(
   tenantId: Types.ObjectId,
@@ -37,6 +44,7 @@ async function signInVerified(
   let user = await UserModel.findOne({ tenantId, ...query });
   if (!user) {
     if (!name) throw nameRequired();
+    if (who.firebaseUid) await releaseFirebaseUid(tenantId, who.firebaseUid);
     const customerRole = await RoleModel.findOne({ tenantId, code: 'CUSTOMER' }, { _id: 1 }).lean();
     user = await UserModel.create({
       tenantId,
@@ -62,7 +70,10 @@ async function signInVerified(
   const wasVerified = user.isEmailVerified;
   if (who.mobile) user.isMobileVerified = true;
   if (who.email) user.isEmailVerified = true;
-  if (who.firebaseUid && !user.firebaseUid) user.firebaseUid = who.firebaseUid;
+  if (who.firebaseUid && !user.firebaseUid) {
+    await releaseFirebaseUid(tenantId, who.firebaseUid);
+    user.firebaseUid = who.firebaseUid;
+  }
   user.lastLoginAt = new Date();
   await user.save();
   if (who.email) await linkAstrologerProfile(user, { wasVerified });

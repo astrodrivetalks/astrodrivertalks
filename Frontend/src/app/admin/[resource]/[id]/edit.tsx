@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
-import { getResource, type ResourceConfig } from '@/lib/admin/resources';
+import { formFields, getResource, type Field, type ResourceConfig } from '@/lib/admin/resources';
 import { deleteResource, saveResource } from '@/app/actions/admin';
 import { QueryView } from '@/components/session/query-view';
 import { toApiError } from '@/lib/api/browser';
@@ -45,6 +45,16 @@ export function EditView({ slug, id }: { slug: string; id: string }) {
   return <GenericEditView slug={slug} id={id} />;
 }
 
+/** The account and the profile share one email and mobile. The profile's value is used where the account has none. */
+function withAstrologer(account: Record<string, unknown>, profile?: Record<string, unknown> | null) {
+  if (!profile) return account;
+  return { ...account, email: account.email || profile.email, mobile: account.mobile || profile.phone, astrologer: profile };
+}
+/** The profile's email or mobile where it differs, from before they were shared, so the admin can choose which to keep. */
+const otherValues = (record: Record<string, unknown>) => Object.fromEntries(
+  [['email', 'astrologer.email'], ['mobile', 'astrologer.phone']].map(([f, p]) => [f, getPath(record, p)]).filter(([f, v]) => v && v !== record[f as string]),
+) as Record<string, string>;
+
 function GenericEditView({ slug, id }: { slug: string; id: string }) {
   const r = getResource(slug)!;
   const { user } = useSession();
@@ -52,12 +62,17 @@ function GenericEditView({ slug, id }: { slug: string; id: string }) {
   const q = useApi<Record<string, unknown>>(`/admin/${r.api}/${id}`);
   const editable = !!r.fields && r.canEdit !== false && can(user, moduleKey(r.api), 'WRITE');
   const deletable = r.canDelete !== false && can(user, moduleKey(r.api), 'DELETE');
-  const refOptions = useRefOptions(r.fields);
+  const withProfile = slug === 'staff' && editable && can(user, 'ASTROLOGERS', 'WRITE');
+  const fields = formFields(r, withProfile);
+  const profile = useApi<Record<string, unknown> | null>(withProfile ? `/admin/users/${id}/astrologer` : null); // null: no profile yet
+  const refOptions = useRefOptions(fields);
+  const ready = !!refOptions && (!withProfile || profile.data !== undefined);
+  const record = useMemo(() => (q.data && ready ? withAstrologer(q.data, profile.data) : undefined), [q.data, profile.data, ready]);
   const notFound = <Card><EmptyState title={`${r.singular} not found`} description="It may have been deleted." /></Card>;
   if (q.error?.status === 400) return notFound;
   return (
-    <QueryView q={{ ...q, data: q.data && refOptions ? q.data : undefined }} skeleton={<Skeleton className="h-[480px]" />} notFound={notFound}>
-      {(record) => <Edit r={r} id={id} record={record} editable={editable} deletable={deletable} refOptions={refOptions!} replied={!!replied} />}
+    <QueryView q={{ ...q, error: q.error ?? profile.error, data: record }} skeleton={<Skeleton className="h-[480px]" />} notFound={notFound}>
+      {(data) => <Edit r={r} fields={fields} id={id} record={data} editable={editable} deletable={deletable} refOptions={refOptions!} replied={!!replied} />}
     </QueryView>
   );
 }
@@ -76,7 +91,7 @@ function DeleteCard({ r, id }: { r: ResourceConfig; id: string }) {
   );
 }
 
-function Edit({ r, id, record, editable, deletable, refOptions, replied }: { r: ResourceConfig; id: string; record: Record<string, unknown>; editable: boolean; deletable: boolean; refOptions: RefOptions; replied: boolean }) {
+function Edit({ r, fields, id, record, editable, deletable, refOptions, replied }: { r: ResourceConfig; fields?: Field[]; id: string; record: Record<string, unknown>; editable: boolean; deletable: boolean; refOptions: RefOptions; replied: boolean }) {
   const { user } = useSession();
   const title = String(getPath(record, r.titleKey) ?? r.singular);
 
@@ -91,9 +106,10 @@ function Edit({ r, id, record, editable, deletable, refOptions, replied }: { r: 
       {replied && <div className="mb-4"><Alert tone="success">Reply sent to the customer.</Alert></div>}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
-          {r.fields ? (
+          {fields ? (
             <Card className="p-6 md:p-8">
-              <ResourceForm readOnly={!editable} fields={r.fields} values={record} action={saveResource.bind(null, r.slug, id)} cancelHref={`/admin/${r.slug}`} isEdit refOptions={refOptions} />
+              {/* The key reloads a form kept in memory once its record has changed, so old values can't overwrite newer ones. */}
+              <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={record} otherValues={otherValues(record)} action={saveResource.bind(null, r.slug, id, fields)} cancelHref={`/admin/${r.slug}`} isEdit refOptions={refOptions} />
             </Card>
           ) : (
             <Card className="p-6"><pre className="overflow-x-auto text-xs text-ink-800">{JSON.stringify(record, null, 2)}</pre></Card>

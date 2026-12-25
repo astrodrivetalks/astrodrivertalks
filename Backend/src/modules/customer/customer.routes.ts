@@ -14,6 +14,7 @@ import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
 import * as consultations from '../consultations/consultation.service.js';
 import { astrologerIdsOf, completeOverdue } from '../consultations/session.service.js';
 import { sessionRouter } from '../consultations/session.routes.js';
+import { astrologerRouter } from '../astrologer-portal/astrologer.routes.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
 import { UserModel } from '../users/user.model.js';
 import { auditChange } from '../audit/audit.middleware.js';
@@ -108,11 +109,13 @@ customerRouter.get('/transactions', can('APP_WALLET.READ'), asyncHandler(async (
 }));
 
 customerRouter.get('/consultations', can('APP_CONSULTATIONS.READ'), asyncHandler(async (req, res) => {
-  const { page: p = 1, limit = 20, as = 'customer' } = page.extend({ as: z.enum(['customer', 'astrologer']).optional() }).parse(req.query);
-  const filter = { tenantId: req.tenant!.id, ...(as === 'astrologer' ? { astrologerId: { $in: await astrologerIdsOf(ctx(req)) } } : { customerId: req.auth!.userId }) };
-  await completeOverdue(filter);
+  const { page: p = 1, limit = 20, as = 'customer', view } = page.extend({ as: z.enum(['customer', 'astrologer']).optional(), view: z.enum(['upcoming']).optional() }).parse(req.query);
+  const mine = { tenantId: req.tenant!.id, ...(as === 'astrologer' ? { astrologerId: { $in: await astrologerIdsOf(ctx(req)) } } : { customerId: req.auth!.userId }) };
+  await completeOverdue(mine);
+  // Upcoming: sessions to start now first, then by scheduled time.
+  const filter = { ...mine, ...(view ? { status: { $in: ['requested' as const, 'confirmed' as const, 'in_progress' as const] } } : {}) };
   const [items, total] = await Promise.all([
-    ConsultationModel.find(filter).sort({ createdAt: -1 }).skip((p - 1) * limit).limit(limit).populate('astrologerId', 'displayName slug photoUrl').populate('customerId', 'name').lean(),
+    ConsultationModel.find(filter).sort(view ? { scheduledAt: 1, createdAt: 1 } : { createdAt: -1 }).skip((p - 1) * limit).limit(limit).populate('astrologerId', 'displayName slug photoUrl').populate('customerId', 'name').lean(),
     ConsultationModel.countDocuments(filter),
   ]);
   const reviewed = new Set((await ReviewModel.find({ tenantId: req.tenant!.id, consultationId: { $in: items.map((c) => c._id) } }, { consultationId: 1 }).lean()).map((r) => String(r.consultationId)));
@@ -146,6 +149,7 @@ customerRouter.post('/consultations/:id/review', can('APP_CONSULTATIONS.WRITE'),
 }));
 
 customerRouter.use('/consultations', sessionRouter);
+customerRouter.use('/astrologer', astrologerRouter);
 
 /** The signed-in astrologer's own profile (linked in Admin → Astrologers) and the kinds of session it offers. */
 const OWN_PROFILE = { displayName: 1, availability: 1, rates: 1 };

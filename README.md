@@ -37,6 +37,7 @@ cd Native_App/customer-app && npm install && npx expo start
 - **Email:** Firebase has no email-code sign-in, so the backend issues 6-digit codes (HMAC-hashed, 10-minute expiry, 5 attempts, 60 s resend cooldown, 5 per hour) and sends them over `SMTP_URL`. Without SMTP in development, set `OTP_DEV_ECHO=true` to see codes on screen.
 - Codes sign in customers and astrologers only; staff accounts keep password login.
 - **Astrologers:** signing in with Google or an email code links the account to the astrologer profile with the same private email, if that profile has no *Sign-in account* yet. To move a profile to another account, clear *Sign-in account* on the astrologer and sign in again.
+- **Astrologer area:** astrologer accounts get their own `/account` home and menu (Earnings, My reviews, My profile, online switch). The modules `APP_ASTRO_PROFILE`, `APP_ASTRO_EARNINGS` and `APP_ASTRO_REVIEWS` are added at API startup and granted once to the built-in Astrologer role; after that, change them in Roles & permissions. Name, rates, commission, approval and KYC stay admin-only. Monthly earnings are an estimate at the current commission; payouts are the final amounts.
 
 ## How the website talks to the API
 
@@ -63,8 +64,10 @@ All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or
 | GET/POST | `/me/{wallet,wallet/ledger,wallet/promo-check,wallet/recharge,transactions,consultations,tickets}` | Bearer |
 | GET | `/me/consultations/:id` · `/me/consultations/:id/messages` | Bearer (customer or astrologer) |
 | GET/PATCH | `/me/astrologer-profiles[/:id]` (chat / call / video offered) | Bearer (astrologer) |
+| GET · PATCH | `/me/astrologer/{profiles,earnings,payouts,reviews}` · `/me/astrologer/profiles/:id` | Bearer (astrologer, `APP_ASTRO_*`) |
 | POST | `/me/consultations/:id/{join,sync,messages,end}` (live chat and calls) | Bearer (customer or astrologer) |
 | POST | `/me/consultations/:id/{cancel,review}` · `/me/tickets/:id/messages` | Bearer |
 | GET | `/admin/dashboard` | Bearer (staff) |
 | GET | `/admin/user-directory` (User Management list: accounts and astrologers together) | Bearer (staff, `USERS.READ`) |
+| POST · GET/PATCH | `/admin/users/astrologer` · `/admin/users/:id/astrologer` (astrologer account and profile saved together) | Bearer (staff, `USERS` and `ASTROLOGERS`) |
 | GET/POST/PATCH/DELETE | `/admin/:resource[/:id]` (30 resources, permission `MODULE.ACTION`) | Bearer (staff) |

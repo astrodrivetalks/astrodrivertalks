@@ -27,3 +27,22 @@ export interface Ticket {
   _id: string; code: string; subject: string; category?: string; status: string; priority?: string; createdAt: string; updatedAt: string;
   messages: { _id: string; authorType: string; body: string; createdAt: string }[];
 }
+
+// ---- Astrologer's own area (/me/astrologer) ----
+type Mode = 'chat' | 'audio' | 'video';
+export interface AstrologerProfile {
+  _id: string; displayName: string; slug: string; photoUrl?: string; headline?: string; bio?: string; gender?: string; experienceYears?: number;
+  languages: string[]; specializations: string[]; city?: string; rates?: Partial<Record<Mode, number>>; availability?: Partial<Record<Mode, boolean>>;
+  isOnline: boolean; status: 'pending' | 'approved' | 'rejected' | 'suspended'; kycStatus: string; rating: number; reviewCount: number;
+  consultationCount: number; commissionPercent?: number;
+}
+export interface EarningTotals { sessions: number; grossMinor: number; commissionMinor: number; netMinor: number }
+export interface Earnings {
+  currency: string; thisMonth: EarningTotals & { month: string }; total: EarningTotals; months: (EarningTotals & { month: string })[]; paidMinor: number; pendingMinor: number;
+}
+export interface Payout {
+  _id: string; code: string; periodFrom?: string; periodTo?: string; grossMinor: number; commissionMinor?: number; taxWithheldMinor?: number; netMinor: number;
+  status: string; reference?: string; createdAt: string;
+}
+export interface MyReview { _id: string; rating: number; comment?: string; customerName?: string; createdAt: string }
+export interface MyReviews { items: MyReview[]; total: number; page: number; limit: number; average: number; counts: { rating: number; count: number }[] }

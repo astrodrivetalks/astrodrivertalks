@@ -92,6 +92,13 @@ const GROUPS: { app: RoleApp; group: string; rows: Row[] }[] = [
       ['APP_SUPPORT', 'Support', 'LifeBuoy', NO_DELETE, 'Help tickets and replies'],
     ],
   },
+  {
+    app: 'app', group: 'Astrologer', rows: [
+      ['APP_ASTRO_PROFILE', 'My profile', 'Sparkles', NO_DELETE, 'Astrologer accounts only: online status and public profile'],
+      ['APP_ASTRO_EARNINGS', 'Earnings', 'Banknote', READ_ONLY, 'Astrologer accounts only: income by month and payouts'],
+      ['APP_ASTRO_REVIEWS', 'My reviews', 'Star', READ_ONLY, 'Astrologer accounts only: ratings from customers'],
+    ],
+  },
 ];
 
 export const MODULES: ModuleDef[] = GROUPS.flatMap((g, gi) =>
@@ -105,6 +112,10 @@ export const ALL_CODES = MODULES.flatMap((m) => m.actions.map((a) => `${m.key}.$
 export const codes = (keys: string[], actions: Action[] = ALL) =>
   keys.flatMap((k) => (BY_KEY.get(k)?.actions ?? []).filter((a) => actions.includes(a)).map((a) => `${k}.${a}`));
 export const keysOf = (app: RoleApp) => MODULES.filter((m) => m.app === app).map((m) => m.key);
+/** Modules that only make sense for astrologers. Of the built-in roles, only Astrologer gets them. */
+export const ASTROLOGER_KEYS = MODULES.filter((m) => m.app === 'app' && m.group === 'Astrologer').map((m) => m.key);
+/** Website and app modules a built-in role has by default. */
+export const appKeysFor = (roleCode: string) => keysOf('app').filter((k) => roleCode === 'ASTROLOGER' || !ASTROLOGER_KEYS.includes(k));
 
 /**
  * Keeps only codes that exist for the role's app and applies the dependency rules
@@ -159,6 +170,6 @@ export function upgradeLegacy(role: { code: string; app?: string | null; permiss
   }
   if ([...out].some((c) => !c.startsWith('APP_'))) codes(['DASHBOARD']).forEach((c) => out.add(c));
   // The old customer / astrologer roles had no wallet, booking or support codes — those routes were open to them.
-  if (role.app === 'app' || LEGACY_APP_ROLES.includes(role.code)) codes(keysOf('app')).forEach((c) => out.add(c));
+  if (role.app === 'app' || LEGACY_APP_ROLES.includes(role.code)) codes(appKeysFor(role.code)).forEach((c) => out.add(c));
   return [...out].sort();
 }

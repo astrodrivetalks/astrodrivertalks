@@ -1,5 +1,5 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
-import { ACTIONS, MODULES, ROLE_APPS } from './permission-catalog.js';
+import { ACTIONS, ASTROLOGER_KEYS, codes, MODULES, ROLE_APPS } from './permission-catalog.js';
 
 const permissionSchema = new Schema(
   {
@@ -56,6 +56,12 @@ export const PermissionModuleModel = model('PermissionModule', permissionModuleS
 
 /** Upserts the catalog into `permission_modules` / `permissions` and marks modules no longer in code inactive. */
 export async function syncPermissionCatalog() {
+  // Astrologer modules added by an update go to the built-in Astrologer role once, the first time they are seen. After that
+  // the role is the admin's to change, and no other role is touched. Done first, so a failed sync is retried in full.
+  const known = await PermissionModuleModel.distinct('key');
+  const added = ASTROLOGER_KEYS.filter((k) => !known.includes(k));
+  if (added.length) await RoleModel.updateMany({ code: 'ASTROLOGER', isSystem: true }, { $addToSet: { permissionCodes: { $each: codes(added) } } });
+
   await PermissionModuleModel.bulkWrite([
     ...MODULES.map((m) => ({ updateOne: { filter: { key: m.key }, update: { $set: { ...m, active: true } }, upsert: true } })),
     { updateMany: { filter: { key: { $nin: MODULES.map((m) => m.key) } }, update: { $set: { active: false } } } },
