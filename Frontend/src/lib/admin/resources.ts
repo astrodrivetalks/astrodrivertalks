@@ -120,7 +120,7 @@ export const RESOURCES: ResourceConfig[] = [
     slug: 'customers', api: 'users', label: 'Customers', singular: 'Customer', group: 'Operations', icon: 'Users', fixedQuery: { userType: 'customer' },
     description: 'Customer accounts and their status.', titleKey: 'name', searchPlaceholder: 'Search name, email, mobile…',
     columns: [
-      { key: 'name', label: 'Name', type: 'strong' }, { key: 'userCode', label: 'Code', type: 'mono' }, { key: 'email', label: 'Email' },
+      { key: 'name', label: 'Name', type: 'person' }, { key: 'userCode', label: 'Code', type: 'mono' }, { key: 'email', label: 'Email' },
       { key: 'mobile', label: 'Mobile' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Joined', type: 'date' },
     ],
     filters: [{ key: 'status', label: 'Status', options: USER_STATUS }],
@@ -430,7 +430,7 @@ export const RESOURCES: ResourceConfig[] = [
     slug: 'staff', api: 'users', listApi: 'user-directory', label: 'User Management', singular: 'Staff member', group: 'Access', icon: 'UserCog',
     description: 'All accounts and astrologers in one list. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', 
     searchPlaceholder: 'Search name, email, mobile, astrologer…',
-    columns: [{ key: 'name', label: 'Name', type: 'strong' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' },
+    columns: [{ key: 'name', label: 'Name', type: 'person' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' },
       { key: 'astrologer.displayName', label: 'Astrologer profile' }, { key: 'astrologer.specializations', label: 'Specializations', type: 'tags' }, { key: 'astrologer.status', label: 'Profile status', type: 'status' },
       { key: 'status', label: 'Account', type: 'status' }, { key: 'lastLoginAt', label: 'Last login', type: 'datetime' }],
     filters: [{ key: 'userType', label: 'Type', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer', 'customer'], tabs: true }, { key: 'status', label: 'Account', options: [...USER_STATUS, 'no_account'] }],

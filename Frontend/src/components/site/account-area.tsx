@@ -31,7 +31,7 @@ export function AccountArea() {
         </Link>
       )}
       <Link href={homeFor(user)} className="flex items-center gap-2 rounded-full p-0.5 pr-3 hover:bg-ink-900/5" aria-label="Your account">
-        <Avatar name={user.name} size={34} />
+        <Avatar name={user.name} photo={user.photoUrl} size={34} />
         <span className="hidden leading-tight md:block">
           <span className="block text-sm font-semibold text-ink-900">{user.name.split(' ')[0]}</span>
           <span className="block text-xs whitespace-nowrap text-ink-600">{humanize(user.userType)}</span>

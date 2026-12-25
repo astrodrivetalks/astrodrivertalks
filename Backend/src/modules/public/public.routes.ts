@@ -4,6 +4,7 @@ import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { escapeRegex } from '../../shared/utils/flatten.js';
 import { AstrologerModel, AstrologyServiceModel, ReviewModel } from '../catalog/catalog.models.js';
+import { publicImage, REDIRECT_SECONDS } from '../uploads/upload.service.js';
 import { BannerModel, ContentPageModel, FaqModel, HoroscopeModel } from '../content/content.models.js';
 
 const PUBLIC_ASTROLOGER = '-commissionPercent -kycStatus -kycNotes -userId -__v';
@@ -13,6 +14,13 @@ publicRouter.use((_req, res, next) => {
   res.set('Cache-Control', 'public, max-age=60');
   next();
 });
+
+/** Public images (profile photos, banners). The bucket is private, so this redirects to a link that works for a while. */
+publicRouter.get('/images/:fileId', asyncHandler(async (req, res) => {
+  const url = await publicImage(z.uuid('Invalid image').parse(req.params.fileId));
+  // The website is on another domain, and helmet only allows the same one by default.
+  res.set({ 'cache-control': `public, max-age=${REDIRECT_SECONDS}`, 'cross-origin-resource-policy': 'cross-origin' }).redirect(302, url);
+}));
 
 publicRouter.get('/astrologers', asyncHandler(async (req, res) => {
   const q = z.object({

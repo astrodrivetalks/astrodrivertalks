@@ -14,6 +14,7 @@ import { masterRouter } from './modules/astrology-master/master.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { publicRouter } from './modules/public/public.routes.js';
 import { customerRouter } from './modules/customer/customer.routes.js';
+import { uploadRouter } from './modules/uploads/upload.routes.js';
 
 export function createApp() {
   const app = express();
@@ -38,6 +39,7 @@ export function createApp() {
   api.use('/birth-profiles', birthProfileRouter);
   api.use('/public', publicRouter);
   api.use('/me', customerRouter);
+  api.use('/uploads', uploadRouter);
   api.use('/admin', adminRouter);
   app.use(env.API_PREFIX || '/', api);
 

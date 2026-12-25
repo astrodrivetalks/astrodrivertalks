@@ -47,7 +47,7 @@ function Body({ d, sp, page, asAstrologer }: { d: Paged<MyConsultation>; sp: { b
               <li key={c._id}>
                 <Card className="p-5">
                   <div className="flex flex-wrap items-center gap-4">
-                    <Avatar name={asAstrologer ? c.customerId?.name : c.astrologerId?.displayName} size={48} />
+                    <Avatar name={asAstrologer ? c.customerId?.name : c.astrologerId?.displayName} photo={asAstrologer ? c.customerId?.photoUrl : c.astrologerId?.photoUrl} size={48} />
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-ink-900">
                         {asAstrologer ? (c.customerId?.name ?? 'Customer') : c.astrologerId ? <Link href={`/astrologers/${c.astrologerId.slug}`} className="hover:underline">{c.astrologerId.displayName}</Link> : 'Astrologer'}

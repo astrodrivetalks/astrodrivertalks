@@ -9,12 +9,13 @@ interface Props {
   access: { url: string; token: string };
   type: 'audio' | 'video';
   otherName: string;
+  otherPhoto?: string;
   onConnected: () => void;
   onLeave: () => void;
 }
 
 /** One-to-one audio or video call over LiveKit. Leaving the page disconnects it. */
-export function Call({ access, type, otherName, onConnected, onLeave }: Props) {
+export function Call({ access, type, otherName, otherPhoto, onConnected, onLeave }: Props) {
   const [room, setRoom] = useState<Room | null>(null);
   const [state, setState] = useState<ConnectionState>(ConnectionState.Connecting);
   const [mic, setMic] = useState(false);
@@ -81,7 +82,7 @@ export function Call({ access, type, otherName, onConnected, onLeave }: Props) {
         <video ref={remote} autoPlay playsInline data-testid="remote-video" className={cx('h-full w-full object-contain', !remoteVideo && 'hidden')} />
         {!remoteVideo && (
           <div className="flex flex-col items-center gap-3">
-            <Avatar name={otherName} size={88} />
+            <Avatar name={otherName} photo={otherPhoto} size={88} />
             <p className="font-semibold">{otherName}</p>
           </div>
         )}

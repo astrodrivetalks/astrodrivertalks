@@ -21,6 +21,8 @@ export function invalidate() { version++; listeners.forEach((l) => l()); }
 export const SESSION_EVENT = 'adt:session';
 const emitSession = (detail: 'changed' | 'expired' | 'refresh') => window.dispatchEvent(new CustomEvent(SESSION_EVENT, { detail }));
 export const sessionChanged = () => emitSession('changed');
+/** Reloads the signed-in user's details in the background, e.g. after changing the photo. */
+export const sessionRefresh = () => emitSession('refresh');
 
 // ---- tokens: the 15-minute access token in memory, the refresh token in localStorage ----------
 export interface Tokens { accessToken: string; refreshToken: string; expiresIn?: string }
@@ -87,7 +89,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, retried 
         'x-app-platform': 'web',
         'x-app-page': window.location.pathname,
         ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
-        ...(init.body ? { 'content-type': 'application/json' } : {}),
+        ...(init.body && !(init.body instanceof FormData) ? { 'content-type': 'application/json' } : {}),
         ...init.headers,
       },
     });

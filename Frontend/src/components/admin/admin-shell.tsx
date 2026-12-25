@@ -40,7 +40,7 @@ function Shell({ user, children }: { user: CurrentUser; children: React.ReactNod
             {alerts > 0 && <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">{alerts}</span>}
           </Link>
           <div className="flex items-center gap-3 border-l border-line pl-5">
-            <Avatar name={user.name} size={36} />
+            <Avatar name={user.name} photo={user.photoUrl} size={36} />
             <div className="hidden leading-tight sm:block">
               <p className="text-sm font-semibold text-ink-900">{user.name}</p>
               <p className="text-xs text-ink-600 capitalize">{user.userType.replace('_', ' ')}</p>

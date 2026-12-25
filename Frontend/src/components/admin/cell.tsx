@@ -22,7 +22,7 @@ export function Cell({ row, col }: { row: Record<string, unknown>; col: Column }
     case 'person':
       return (
         <span className="flex items-center gap-3">
-          <Avatar name={String(v ?? '')} size={34} online={row.isOnline as boolean | undefined} />
+          <Avatar name={String(v ?? '')} photo={row.photoUrl as string | undefined} size={34} online={row.isOnline as boolean | undefined} />
           <span className="font-semibold text-ink-900">{String(v ?? '—')}</span>
         </span>
       );

@@ -10,6 +10,7 @@ import { toApiError } from '@/lib/api/browser';
 import { useApi } from '@/lib/api/use-api';
 import { Alert, Button, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { AstrologerRedirect, editsInUserManagement } from '@/components/admin/astrologer-redirect';
+import { PhotoEditor } from '@/components/photo-editor';
 import { PageHeader } from '@/components/admin/page-header';
 import { ResourceForm } from '@/components/admin/resource-form';
 import { useRefOptions, type RefOptions } from '@/components/admin/ref-options';
@@ -126,6 +127,10 @@ function DeleteCard({ r, id, name }: { r: ResourceConfig; id: string; name: stri
 function Edit({ r, fields, id, record, values = record, editable, deletable, refOptions, replied, action, notice }: { values?: Record<string, unknown>; action?: (prev: FormState, fd: FormData) => Promise<FormState>; notice?: string; r: ResourceConfig; fields?: Field[]; id: string; record: Record<string, unknown>; editable: boolean; deletable: boolean; refOptions: RefOptions; replied: boolean }) {
   const { user } = useSession();
   const title = String(getPath(record, r.titleKey) ?? r.singular);
+  // An astrologer has one photo for the account and the profile. Without an account, the record is the profile.
+  const isAccount = r.api === 'users' && record.status !== 'no_account';
+  const hasPhoto = editable && (r.api === 'users' || r.api === 'astrologers') && (!isAccount || record.userType !== 'astrologer' || can(user, 'ASTROLOGERS', 'WRITE'));
+  const photo = (record.photoUrl ?? getPath(record, 'astrologer.photoUrl')) as string | undefined;
 
   return (
     <>
@@ -150,7 +155,8 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
           {r.slug === 'tickets' && <TicketThread id={id} canReply={editable} messages={(record.messages as never[]) ?? []} />}
         </div>
         <div className="space-y-6">
-          <Summary r={r} record={record} />
+          {hasPhoto && <Card className="p-6"><PhotoEditor path={`/admin/${isAccount ? 'users' : 'astrologers'}/${id}/photo`} name={title} photo={photo} hint="Saved straight away." /></Card>}
+          <Summary r={r} record={{ ...record, photoUrl: photo }} />
           {r.api === 'users' && !!record.mfaEnabledAt && user?.userType === 'super_admin' && <MfaReset userId={id} enabledAt={String(record.mfaEnabledAt)} />}
           {deletable && !!r.fields && !(r.api === 'users' && (record.status === 'deleted' || id === user?.id)) && (
             <DeleteCard r={r} id={id} name={title} />

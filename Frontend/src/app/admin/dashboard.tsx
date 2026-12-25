@@ -22,7 +22,7 @@ interface DashboardData {
   refunds?: { pendingCount: number; pendingAmountMinor: number };
   support?: { openTickets: number };
   recentTransactions?: { _id: string; code: string; type: string; netMinor: number; status: string; createdAt: string; userId?: { name: string } }[];
-  topAstrologers?: { _id: string; displayName: string; rating: number; consultationCount: number; isOnline: boolean; specializations: string[] }[];
+  topAstrologers?: { _id: string; displayName: string; photoUrl?: string; rating: number; consultationCount: number; isOnline: boolean; specializations: string[] }[];
   daily?: { date: string; consultations: number; amountMinor: number }[];
 }
 
@@ -222,7 +222,7 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
               <li key={a._id}>
                 <Link href={`/admin/astrologers/${a._id}`} className="flex items-center gap-3 rounded-2xl p-2.5 hover:bg-fundo">
                   <span className="w-5 text-center text-sm font-semibold text-ink-600 tabular">{i + 1}</span>
-                  <Avatar name={a.displayName} size={40} online={a.isOnline} />
+                  <Avatar name={a.displayName} photo={a.photoUrl} size={40} online={a.isOnline} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-ink-900">{a.displayName}</p>
                     <p className="truncate text-xs text-ink-600">{a.specializations.map(humanize).join(' · ')}</p>

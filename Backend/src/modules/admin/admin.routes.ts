@@ -9,6 +9,7 @@ import { resources } from './resources.js';
 import { dashboardStats } from './dashboard.service.js';
 import { createAstrologerAccount, getAccountProfile, getUnlinkedAstrologer, saveUnlinkedAstrologer, updateAstrologerAccount } from './astrologer-account.js';
 import { lookup } from './lookups.js';
+import { adminPhotoRouter } from '../uploads/photo.routes.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
 import { userDirectory } from '../users/user.directory.js';
 import { resetMfa } from '../auth/mfa.service.js';
@@ -40,6 +41,8 @@ adminRouter.post('/tickets/:id/messages', requirePermission('TICKETS.WRITE'), as
   req.audit = { label: t.subject };
   res.status(201).json({ success: true, data: t });
 }));
+
+adminRouter.use(adminPhotoRouter);
 
 /** The User Management list: accounts and astrologers together. Editing uses /users. */
 adminRouter.get('/user-directory', requirePermission('USERS.READ'), asyncHandler(async (req, res) => {

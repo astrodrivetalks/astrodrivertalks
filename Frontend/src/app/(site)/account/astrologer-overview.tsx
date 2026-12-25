@@ -131,7 +131,7 @@ function Sessions({ items, canJoin }: { items: MyConsultation[]; canJoin: boolea
     <ul className="space-y-2">
       {items.map((c) => (
         <li key={c._id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line p-3">
-          <Avatar name={c.customerId?.name ?? 'Customer'} size={40} />
+          <Avatar name={c.customerId?.name ?? 'Customer'} photo={c.customerId?.photoUrl} size={40} />
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold text-ink-900">{c.customerId?.name ?? 'Customer'}</p>
             <p className="text-xs text-ink-600">{MODE[c.type]} · {c.durationMinutes} min · {c.scheduledAt ? formatDateTime(c.scheduledAt) : 'Waiting now'}</p>

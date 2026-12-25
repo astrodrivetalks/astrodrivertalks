@@ -17,8 +17,8 @@ const query = z.object({
   status: z.preprocess(blank, z.enum(['active', 'pending', 'suspended', 'deleted', NO_ACCOUNT]).optional()),
 });
 
-interface Row { _id: Types.ObjectId; kind: 'account' | 'astrologer'; name: string; email?: string; userType: string; status: string; lastLoginAt?: Date }
-const PROFILE = { displayName: 1, specializations: 1, status: 1, userId: 1 }; // never the private phone or email
+interface Row { _id: Types.ObjectId; kind: 'account' | 'astrologer'; name: string; photoUrl?: string; email?: string; userType: string; status: string; lastLoginAt?: Date }
+const PROFILE = { displayName: 1, photoUrl: 1, specializations: 1, status: 1, userId: 1 }; // never the private phone or email
 
 /**
  * The User Management list: every account, with its astrologer profile if it has one, plus one row for each astrologer
@@ -41,14 +41,14 @@ export async function userDirectory(req: Request) {
 
   const [result] = await UserModel.aggregate<{ items: Row[]; total: { n: number }[] }>([
     { $match: accountMatch }, // status no_account matches no account, which leaves the astrologers below
-    { $project: { kind: { $literal: 'account' }, name: 1, email: 1, userType: 1, status: 1, lastLoginAt: 1, createdAt: 1 } },
+    { $project: { kind: { $literal: 'account' }, name: 1, photoUrl: 1, email: 1, userType: 1, status: 1, lastLoginAt: 1, createdAt: 1 } },
     ...(withoutAccount ? [{ $unionWith: {
       coll: AstrologerModel.collection.name,
       pipeline: [
         { $match: profileMatch },
         { $lookup: { from: UserModel.collection.name, localField: 'userId', foreignField: '_id', pipeline: [{ $project: { _id: 1 } }], as: 'account' } },
         { $match: { account: { $size: 0 } } },
-        { $project: { kind: { $literal: 'astrologer' }, name: '$displayName', userType: { $literal: 'astrologer' }, status: { $literal: NO_ACCOUNT }, createdAt: 1 } },
+        { $project: { kind: { $literal: 'astrologer' }, name: '$displayName', photoUrl: 1, userType: { $literal: 'astrologer' }, status: { $literal: NO_ACCOUNT }, createdAt: 1 } },
       ],
     } }] : []),
     { $sort: { createdAt: -1, _id: -1 } },
@@ -61,7 +61,7 @@ export async function userDirectory(req: Request) {
   const items = rows.map((r) => {
     const own = profiles.filter((p) => String(r.kind === 'account' ? p.userId : p._id) === String(r._id));
     if (!own.length) return r;
-    return { ...r, astrologer: { displayName: own.map((p) => p.displayName).join(', '), specializations: [...new Set(own.flatMap((p) => p.specializations))], status: own[0].status } };
+    return { ...r, photoUrl: r.photoUrl ?? own[0].photoUrl, astrologer: { displayName: own.map((p) => p.displayName).join(', '), specializations: [...new Set(own.flatMap((p) => p.specializations))], status: own[0].status } };
   });
   return { items: hideAstrologerContact(req, items), total: result?.total[0]?.n ?? 0, page, limit };
 }

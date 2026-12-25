@@ -5,6 +5,7 @@ import { Form, FormikProvider, useField } from 'formik';
 import { saveMyProfile, type FormState } from '@/app/actions/customer';
 import { NoProfile, ProfileNotice } from '@/components/astrologer/profile-notice';
 import { OnlineSwitch } from '@/components/astrologer/online-switch';
+import { PhotoEditor } from '@/components/photo-editor';
 import { QueryView } from '@/components/session/query-view';
 import { useSession } from '@/components/session/session-provider';
 import { Button, Card, cx, Skeleton, Stars, StatusBadge } from '@/components/ui';
@@ -26,6 +27,7 @@ export function MyProfiles() {
 }
 
 function ProfileCard({ p }: { p: AstrologerProfile }) {
+  const canWrite = can(useSession().user, 'APP_ASTRO_PROFILE', 'WRITE');
   return (
     <div className="mb-10">
       <ProfileNotice p={p} />
@@ -45,6 +47,7 @@ function ProfileCard({ p }: { p: AstrologerProfile }) {
         </dl>
         <p className="mt-4 text-xs text-ink-600">Your name, rates and commission are set by our team. To change them, <Link href="/account/support" className="font-semibold underline underline-offset-2">contact support</Link>. Choose chat, call and video under <Link href="/account/consultations" className="font-semibold underline underline-offset-2">Consultations</Link>.</p>
       </Card>
+      {canWrite && <Card className="mb-6 p-6"><PhotoEditor path="/me/photo" name={p.displayName} photo={p.photoUrl} hint="Customers see this on your public page. The centre of the picture is used." /></Card>}
       <ProfileForm p={p} />
     </div>
   );

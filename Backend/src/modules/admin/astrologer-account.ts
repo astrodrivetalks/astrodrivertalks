@@ -105,7 +105,7 @@ export async function updateAstrologerAccount(req: Request) {
     if (!u) throw AppError.notFound('User not found');
     // Someone who can't see the contact details can't merge them either: two different values stay as they are.
     if (prev) await AstrologerModel.updateOne({ _id: prev._id, tenantId }, { $set: flatten({ ...profile, ...(isSuper(req) ? contactOf(u) : {}) }) }, { runValidators: true, session });
-    else await AstrologerModel.create([{ ...profile, ...contactOf(u), code, tenantId, userId: u._id }], { session });
+    else await AstrologerModel.create([{ ...profile, ...contactOf(u), photoUrl: u.photoUrl, code, tenantId, userId: u._id }], { session });
     return u;
   });
   clearAccessCache();
@@ -142,7 +142,7 @@ export async function saveUnlinkedAstrologer(req: Request) {
   const userData = withAccount ? await beforeCreateUser(account, req) : undefined;
 
   const user = await withTransaction(async (session) => {
-    const u = userData ? await new UserModel({ ...userData, tenantId }).save({ session }) : undefined;
+    const u = userData ? await new UserModel({ ...userData, photoUrl: prev.photoUrl, tenantId }).save({ session }) : undefined;
     // Only a Super Admin can replace contact details that are already on the profile; others don't see them.
     const stored = u && !isSuper(req) ? await AstrologerModel.findById(prev._id).select('+email +phone').session(session).lean() : undefined;
     const contact = u ? Object.fromEntries(Object.entries(contactOf(u)).filter(([k]) => !stored?.[k as 'email' | 'phone'])) : {};

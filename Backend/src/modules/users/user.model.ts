@@ -9,6 +9,7 @@ const userSchema = new Schema(
     name: { type: String, required: true, trim: true },
     email: { type: String, lowercase: true, trim: true },
     mobile: { type: String, trim: true }, // E.164, e.g. +919876543210
+    photoUrl: String, // see uploads/photo.service.ts
     passwordHash: { type: String, select: false },
     firebaseUid: { type: String }, // set when the mobile was verified with Firebase phone auth
     authProvider: { type: String, enum: ['email', 'mobile', 'google', 'apple'], default: 'email' },
