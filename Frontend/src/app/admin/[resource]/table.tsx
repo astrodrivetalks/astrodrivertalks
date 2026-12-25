@@ -66,8 +66,8 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
   const canOpen = r.canEdit !== false;
   const tabs = (r.filters ?? []).filter((f) => f.tabs && params[f.key]).map((f) => [f.key, String(params[f.key])]);
   const clearHref = `/admin/${r.slug}${tabs.length ? `?${new URLSearchParams(tabs)}` : ''}`; // stays on the open tab
-  // User Management also lists astrologers without an account; those open their profile.
-  const open = (row: Record<string, unknown>) => `/admin/${row.kind === 'astrologer' ? 'astrologers' : r.slug}/${row._id}`;
+  // User Management also lists astrologers without an account. They open the same form, by the id of their profile.
+  const open = (row: Record<string, unknown>) => `/admin/${r.slug}/${row._id}${row.kind === 'astrologer' ? '?account=none' : ''}`;
 
   return (
     <>

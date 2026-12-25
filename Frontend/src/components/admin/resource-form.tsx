@@ -236,8 +236,8 @@ function AdminField({ f, isEdit, options, other, serverError }: { f: Field; isEd
       {(err || help) && <p id={`${id}-hint`} className={cx('mt-1.5 text-xs', err ? 'font-medium text-danger' : 'text-ink-600')}>{err ?? help}</p>}
       {other && other !== value && (
         <p className="mt-1.5 text-xs text-ink-900">
-          The astrologer profile has <strong className="break-all">{other}</strong>. Saving replaces it with the value above.{' '}
-          <button type="button" onClick={() => helpers.setValue(other)} className="font-semibold underline underline-offset-2">Use this instead</button>
+          The astrologer profile has <strong className="break-all">{other}</strong>.{value ? ' Saving replaces it with the value above.' : ''}{' '}
+          <button type="button" onClick={() => helpers.setValue(other)} className="font-semibold underline underline-offset-2">{value ? 'Use this instead' : 'Use this'}</button>
         </p>
       )}
     </div>

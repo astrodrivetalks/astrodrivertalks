@@ -538,4 +538,12 @@ const ACCOUNT_AND_PROFILE = [...getResource('staff')!.fields!, ...ASTROLOGER_PRO
 /** User Management also edits the astrologer profile, for people who may change astrologers. */
 export const formFields = (r: ResourceConfig, canEditAstrologers: boolean): Field[] | undefined =>
   (r.slug === 'staff' && canEditAstrologers ? ACCOUNT_AND_PROFILE : r.fields);
+/** The same form for an astrologer who has no account yet: an email is optional and creates the account. */
+export const UNLINKED_ASTROLOGER_FIELDS: Field[] = ACCOUNT_AND_PROFILE.map((f) => {
+  if (f.name === 'email') return { ...f, required: false, privateWhen: undefined, help: 'Add their email to create the account. They can then sign in with Google or an email code.' };
+  if (f.name === 'mobile') return { ...f, privateWhen: undefined };
+  if (f.name === 'userType') return { ...f, options: ['astrologer'] };
+  if (f.name === 'password') return { ...f, help: 'Optional. At least 10 characters.' };
+  return f;
+});
 export const isShown = (f: Field, valueOf: (field: string) => unknown) => !f.showWhen || valueOf(f.showWhen.field) === f.showWhen.equals;

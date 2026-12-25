@@ -72,4 +72,5 @@ All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or
 | GET | `/admin/dashboard` | Bearer (staff) |
 | GET | `/admin/user-directory` (User Management list: accounts and astrologers together) | Bearer (staff, `USERS.READ`) |
 | POST · GET/PATCH | `/admin/users/astrologer` · `/admin/users/:id/astrologer` (astrologer account and profile saved together) | Bearer (staff, `USERS` and `ASTROLOGERS`) |
+| GET/PATCH | `/admin/users/astrologer/:profileId` (the same form for an astrologer without an account; an email or mobile creates and links it) | Bearer (staff, `USERS` and `ASTROLOGERS`) |
 | GET/POST/PATCH/DELETE | `/admin/:resource[/:id]` (30 resources, permission `MODULE.ACTION`) | Bearer (staff) |

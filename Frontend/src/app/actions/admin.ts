@@ -33,18 +33,18 @@ function parseField(f: Field, fd: FormData): unknown {
   }
 }
 
-export async function saveResource(slug: string, id: string | null, fields: Field[] | undefined, _prev: FormState, fd: FormData): Promise<FormState> {
-  const r = getResource(slug);
-  if (!r || !fields) return { error: 'Unknown module' };
-  const body: Record<string, unknown> = { ...(id ? {} : r.fixedQuery) };
+function toBody(fields: Field[], fd: FormData, isEdit: boolean, body: Record<string, unknown> = {}) {
   for (const f of fields) {
-    if ((id && f.createOnly) || !isShown(f, (k) => fd.get(k))) continue;
-    const v = id && f.clearable && fd.get(f.name) === '' ? null : parseField(f, fd);
+    if ((isEdit && f.createOnly) || !isShown(f, (k) => fd.get(k))) continue;
+    const v = isEdit && f.clearable && fd.get(f.name) === '' ? null : parseField(f, fd);
     if (v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) setPath(body, f.name, v);
   }
-  const withProfile = body.astrologer ? '/astrologer' : ''; // account and astrologer profile, saved together
+  return body;
+}
+
+async function submit(slug: string, path: string, method: 'POST' | 'PATCH', body: Record<string, unknown>): Promise<FormState> {
   try {
-    await apiFetch(`/admin/${r.api}${id ? `/${id}` : ''}${withProfile}`, { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    await apiFetch(path, { method, body: JSON.stringify(body) });
   } catch (err) {
     if (err instanceof ApiError) return { error: err.message, fieldErrors: err.details };
     return { error: err instanceof Error ? err.message : 'Something went wrong.' };
@@ -53,6 +53,18 @@ export async function saveResource(slug: string, id: string | null, fields: Fiel
   go(`/admin/${slug}?saved=1`);
   return {};
 }
+
+export async function saveResource(slug: string, id: string | null, fields: Field[] | undefined, _prev: FormState, fd: FormData): Promise<FormState> {
+  const r = getResource(slug);
+  if (!r || !fields) return { error: 'Unknown module' };
+  const body = toBody(fields, fd, !!id, id ? {} : { ...r.fixedQuery });
+  const withProfile = body.astrologer ? '/astrologer' : ''; // account and astrologer profile, saved together
+  return submit(slug, `/admin/${r.api}${id ? `/${id}` : ''}${withProfile}`, id ? 'PATCH' : 'POST', body);
+}
+
+/** User Management form of an astrologer without an account. With an email, the API creates and links the account. */
+export const saveUnlinkedAstrologer = async (profileId: string, fields: Field[], _prev: FormState, fd: FormData): Promise<FormState> =>
+  submit('staff', `/admin/users/astrologer/${profileId}`, 'PATCH', toBody(fields, fd, true));
 
 export async function deleteResource(slug: string, id: string) {
   const r = getResource(slug);

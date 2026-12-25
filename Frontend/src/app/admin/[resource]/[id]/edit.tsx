@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
-import { formFields, getResource, type Field, type ResourceConfig } from '@/lib/admin/resources';
-import { deleteResource, saveResource } from '@/app/actions/admin';
+import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, type Field, type ResourceConfig } from '@/lib/admin/resources';
+import { deleteResource, saveResource, saveUnlinkedAstrologer, type FormState } from '@/app/actions/admin';
 import { QueryView } from '@/components/session/query-view';
 import { toApiError } from '@/lib/api/browser';
 import { useApi } from '@/lib/api/use-api';
@@ -41,7 +41,9 @@ function Summary({ r, record }: { r: ResourceConfig; record: Record<string, unkn
 }
 
 export function EditView({ slug, id }: { slug: string; id: string }) {
+  const account = useSearchParams().get('account');
   if (slug === 'roles') return <RoleEditView id={id} />;
+  if (slug === 'staff' && account === 'none') return <UnlinkedAstrologerView id={id} />;
   return <GenericEditView slug={slug} id={id} />;
 }
 
@@ -77,6 +79,29 @@ function GenericEditView({ slug, id }: { slug: string; id: string }) {
   );
 }
 
+/** An astrologer without a sign-in account, in the same form as the others. */
+function UnlinkedAstrologerView({ id }: { id: string }) {
+  const r = getResource('staff')!;
+  const { user } = useSession();
+  const q = useApi<Record<string, unknown>>(`/admin/users/astrologer/${id}`);
+  const refOptions = useRefOptions(UNLINKED_ASTROLOGER_FIELDS);
+  const editable = can(user, 'USERS', 'WRITE') && can(user, 'ASTROLOGERS', 'WRITE');
+  const record = useMemo(() => q.data && refOptions && { _id: q.data._id, createdAt: q.data.createdAt, updatedAt: q.data.updatedAt, name: q.data.displayName, userType: 'astrologer', status: 'no_account', astrologer: q.data }, [q.data, refOptions]);
+  const empty = (title: string, description: string) => <Card><EmptyState title={title} description={description} /></Card>;
+  if (q.error?.status === 409) return empty('This astrologer has an account', 'Open it from the User Management list.');
+  const notFound = empty('Astrologer not found', 'It may have been deleted.');
+  if (q.error?.status === 400) return notFound;
+  return (
+    <QueryView q={{ ...q, data: record || undefined }} skeleton={<Skeleton className="h-[480px]" />} notFound={notFound}>
+      {(data) => (
+        <Edit r={r} fields={UNLINKED_ASTROLOGER_FIELDS} id={id} record={data} values={{ ...data, status: 'active' }} editable={editable} deletable={false} refOptions={refOptions!} replied={false}
+          action={saveUnlinkedAstrologer.bind(null, id, UNLINKED_ASTROLOGER_FIELDS)}
+          notice="This astrologer has no sign-in account yet. Add an email to create it with the details below. Without an email, only the astrologer profile is saved." />
+      )}
+    </QueryView>
+  );
+}
+
 function DeleteCard({ r, id }: { r: ResourceConfig; id: string }) {
   const [error, setError] = useState<string>();
   return (
@@ -91,7 +116,7 @@ function DeleteCard({ r, id }: { r: ResourceConfig; id: string }) {
   );
 }
 
-function Edit({ r, fields, id, record, editable, deletable, refOptions, replied }: { r: ResourceConfig; fields?: Field[]; id: string; record: Record<string, unknown>; editable: boolean; deletable: boolean; refOptions: RefOptions; replied: boolean }) {
+function Edit({ r, fields, id, record, values = record, editable, deletable, refOptions, replied, action, notice }: { values?: Record<string, unknown>; action?: (prev: FormState, fd: FormData) => Promise<FormState>; notice?: string; r: ResourceConfig; fields?: Field[]; id: string; record: Record<string, unknown>; editable: boolean; deletable: boolean; refOptions: RefOptions; replied: boolean }) {
   const { user } = useSession();
   const title = String(getPath(record, r.titleKey) ?? r.singular);
 
@@ -104,12 +129,13 @@ function Edit({ r, fields, id, record, editable, deletable, refOptions, replied 
         actions={record.status !== undefined ? <StatusBadge value={record.status} /> : undefined}
       />
       {replied && <div className="mb-4"><Alert tone="success">Reply sent to the customer.</Alert></div>}
+      {notice && <div className="mb-4"><Alert tone="info">{notice}</Alert></div>}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           {fields ? (
             <Card className="p-6 md:p-8">
               {/* The key reloads a form kept in memory once its record has changed, so old values can't overwrite newer ones. */}
-              <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={record} otherValues={otherValues(record)} action={saveResource.bind(null, r.slug, id, fields)} cancelHref={`/admin/${r.slug}`} isEdit refOptions={refOptions} />
+              <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={values} otherValues={otherValues(record)} action={action ?? saveResource.bind(null, r.slug, id, fields)} cancelHref={`/admin/${r.slug}`} isEdit refOptions={refOptions} />
             </Card>
           ) : (
             <Card className="p-6"><pre className="overflow-x-auto text-xs text-ink-800">{JSON.stringify(record, null, 2)}</pre></Card>

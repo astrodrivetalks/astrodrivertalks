@@ -113,3 +113,46 @@ export async function updateAstrologerAccount(req: Request) {
   audit(req, user, { account: diff(before, user.toJSON(), Object.keys(userData)), profile: diff(prev, saved) });
   return hideAstrologerContact(req, user.toJSON());
 }
+
+/** An astrologer who has no sign-in account yet (or whose account no longer exists). */
+async function unlinkedProfile(req: Request) {
+  const tenantId = req.tenant!.id;
+  const q = AstrologerModel.findOne({ _id: objectId.parse(req.params.profileId), tenantId });
+  if (isSuper(req)) q.select(PRIVATE.map((f) => `+${f}`).join(' '));
+  const profile = await q.lean();
+  if (!profile) throw AppError.notFound('Astrologer not found');
+  if (profile.userId && await UserModel.exists({ _id: profile.userId, tenantId })) throw AppError.conflict('This astrologer already has an account. Open it from the User Management list.');
+  return profile;
+}
+export const getUnlinkedAstrologer = unlinkedProfile;
+
+/**
+ * Saves the combined form for an astrologer without an account. With an email or mobile it also creates the account and
+ * links it; without them only the profile is saved.
+ */
+export async function saveUnlinkedAstrologer(req: Request) {
+  const tenantId = req.tenant!.id;
+  const prev = await unlinkedProfile(req);
+  const body = (req.body ?? {}) as Data;
+  const withAccount = !!(body.email || body.mobile || body.password);
+  const { profile, ...parsed } = parse(req, withAccount ? accountSchema : z.object({}), profileSchema.partial());
+  const account: Data = parsed.account;
+  if (withAccount && !account.email && !account.mobile) throw AppError.badRequest('Validation failed', { email: ['Enter an email to create the account.'] });
+  await assertFree(tenantId, account, profile, undefined, prev._id);
+  const userData = withAccount ? await beforeCreateUser(account, req) : undefined;
+
+  const user = await withTransaction(async (session) => {
+    const u = userData ? await new UserModel({ ...userData, tenantId }).save({ session }) : undefined;
+    // Only a Super Admin can replace contact details that are already on the profile; others don't see them.
+    const stored = u && !isSuper(req) ? await AstrologerModel.findById(prev._id).select('+email +phone').session(session).lean() : undefined;
+    const contact = u ? Object.fromEntries(Object.entries(contactOf(u)).filter(([k]) => !stored?.[k as 'email' | 'phone'])) : {};
+    const saved = await AstrologerModel.updateOne(
+      { _id: prev._id, tenantId, userId: prev.userId ?? null }, { $set: { ...flatten({ ...profile, ...contact }), ...(u ? { userId: u._id } : {}) } }, { runValidators: true, session },
+    );
+    if (!saved.matchedCount) throw AppError.conflict('This astrologer was given an account meanwhile. Reload the page.');
+    return u;
+  });
+  const saved = await AstrologerModel.findOne({ _id: prev._id, tenantId }).lean();
+  audit(req, user ?? { _id: prev._id, name: prev.displayName }, { account: user ? diff(undefined, user.toJSON(), Object.keys(userData!)) : [], profile: diff(prev, saved) });
+  return user ? hideAstrologerContact(req, user.toJSON()) : { _id: prev._id };
+}
