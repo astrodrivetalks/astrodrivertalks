@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowRight, CalendarClock, Orbit, Plus } from 'lucide-react';
 import { useSession } from '@/components/session/session-provider';
+import { PhotoEditor } from '@/components/photo-editor';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import type { Paged } from '@/lib/api/errors';
@@ -36,7 +37,7 @@ export function Overview() {
   return <QueryView q={q} skeleton={SKELETON}>{({ wallet, cons, profiles }) => <OverviewBody user={user} wallet={wallet} cons={cons} profiles={profiles} />}</QueryView>;
 }
 
-function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string } | null; wallet?: WalletSummary; cons?: Paged<MyConsultation>; profiles?: Paged<BirthProfile> }) {
+function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string; photoUrl?: string } | null; wallet?: WalletSummary; cons?: Paged<MyConsultation>; profiles?: Paged<BirthProfile> }) {
   const otherName = (c: MyConsultation) => c.astrologerId?.displayName ?? 'Astrologer';
   const upcoming = (cons?.items ?? []).filter((c) => ['requested', 'confirmed', 'in_progress'].includes(c.status));
   const completed = (cons?.items ?? []).filter((c) => c.status === 'completed').length;
@@ -44,6 +45,7 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
   return (
     <>
       <AccountTitle title={`Vanakkam, ${user?.name.split(' ')[0]}`} sub="Your wallet, sessions and birth charts in one place." />
+      {user && <Card className="mb-5 p-5"><PhotoEditor path="/me/photo" name={user.name} photo={user.photoUrl} hint="Astrologers you book see this. The centre of the picture is used." /></Card>}
       <div className="grid gap-5 md:grid-cols-3">
         {wallet && <div className="rounded-[var(--radius-card)] bg-ink-900 p-6 text-white md:col-span-2">
           <p className="text-sm text-white/70">Wallet balance</p>
@@ -76,7 +78,7 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
             <ul className="space-y-2">
               {upcoming.slice(0, 4).map((c) => (
                 <li key={c._id} className="flex items-center gap-3 rounded-2xl border border-line p-3">
-                  <Avatar name={otherName(c)} size={40} />
+                  <Avatar name={otherName(c)} photo={c.astrologerId?.photoUrl} size={40} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-ink-900"><Link href={`/account/consultations/${c._id}`} className="hover:underline">{otherName(c)}</Link></p>
                     <p className="text-xs text-ink-600">{humanize(c.type)} · {c.durationMinutes} min · {c.scheduledAt ? formatDateTime(c.scheduledAt) : 'Start now'}</p>

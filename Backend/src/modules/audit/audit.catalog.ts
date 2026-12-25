@@ -24,6 +24,7 @@ const admin = (group: string, rows: [string, string][]): AuditModule[] => rows.m
 export const AUDIT_MODULES: AuditModule[] = [
   { key: 'AUTH', label: 'Sign-in & registration', group: 'Sign-in', app: 'app' },
   ...MODULES.filter((m) => m.actions.includes('WRITE') || m.actions.includes('DELETE')).map(({ key, label, group, app }) => ({ key, label, group, app })),
+  { key: 'UPLOADS', label: 'Uploaded files', group: 'Files', app: 'app' },
   ...admin('Platform', [
     ['TENANTS', 'Tenants'], ['SUBSCRIPTION_PLANS', 'Subscription plans'], ['FEATURE_FLAGS', 'Feature flags'], ['REGIONS', 'Regions'],
     ['COUNTRIES', 'Countries'], ['CURRENCIES', 'Currencies'], ['LANGUAGES', 'Languages'],
@@ -32,7 +33,7 @@ export const AUDIT_MODULES: AuditModule[] = [
 const BY_KEY = new Map(AUDIT_MODULES.map((m) => [m.key, m]));
 export const auditModule = (key: string) => BY_KEY.get(key);
 
-const ME: Record<string, string> = { wallet: 'APP_WALLET', transactions: 'APP_WALLET', consultations: 'APP_CONSULTATIONS', 'astrologer-profiles': 'APP_CONSULTATIONS', astrologer: 'APP_ASTRO_PROFILE', tickets: 'APP_SUPPORT' };
+const ME: Record<string, string> = { wallet: 'APP_WALLET', transactions: 'APP_WALLET', consultations: 'APP_CONSULTATIONS', 'astrologer-profiles': 'APP_CONSULTATIONS', astrologer: 'APP_ASTRO_PROFILE', tickets: 'APP_SUPPORT', photo: 'UPLOADS' };
 const METHOD: Record<string, Crud> = { POST: 'create', PATCH: 'update', PUT: 'update', DELETE: 'delete' };
 
 /** POST routes whose last segment says what they really do. */
@@ -74,8 +75,9 @@ export function auditRoute(method: string, path: string): AuditRoute | undefined
   if (area === 'admin' && name) key = moduleKey(name);
   else if (area === 'me' && name) key = ME[name];
   else if (area === 'birth-profiles') { key = 'APP_BIRTH_PROFILES'; resourceType = area; }
+  else if (area === 'uploads') { key = 'UPLOADS'; resourceType = area; }
   const module = key ? BY_KEY.get(key) : undefined;
   if (!module) return undefined;
-  const special = method === 'POST' ? VERBS[seg.at(-1)!] : undefined;
+  const special = seg.at(-1) === 'photo' ? { crud: 'update' as const, verb: 'photo' } : method === 'POST' ? VERBS[seg.at(-1)!] : undefined; // removing a photo doesn't delete the account
   return { module, resourceType, crud, verb: crud, ...special, resourceId: seg.find((s) => /^[a-f\d]{24}$/i.test(s)) };
 }

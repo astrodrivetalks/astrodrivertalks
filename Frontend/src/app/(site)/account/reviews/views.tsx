@@ -3,7 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { QueryView } from '@/components/session/query-view';
 import { Pager } from '@/components/site/pager';
-import { Card, EmptyState, Skeleton, Stars } from '@/components/ui';
+import { Avatar, Card, EmptyState, Skeleton, Stars } from '@/components/ui';
 import type { MyReviews } from '@/lib/account/types';
 import { useApi } from '@/lib/api/use-api';
 import { formatDate } from '@/lib/format';
@@ -28,7 +28,7 @@ export function Reviews() {
             <ul className="divide-y divide-line">
               {d.items.map((r) => (
                 <li key={r._id} className="px-6 py-4">
-                  <div className="flex items-center justify-between gap-3"><p className="font-semibold text-ink-900">{r.customerName ?? 'Customer'}</p><Stars value={r.rating} /></div>
+                  <div className="flex items-center justify-between gap-3"><p className="flex items-center gap-2.5 font-semibold text-ink-900"><Avatar name={r.customerName ?? 'Customer'} photo={r.customerPhotoUrl} size={36} />{r.customerName ?? 'Customer'}</p><Stars value={r.rating} /></div>
                   {r.comment && <p className="mt-1 text-sm break-words text-ink-800">{r.comment}</p>}
                   <p className="mt-1 text-xs text-ink-600">{formatDate(r.createdAt)}</p>
                 </li>

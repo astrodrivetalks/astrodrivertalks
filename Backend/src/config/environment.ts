@@ -38,6 +38,12 @@ const schema = z.object({
   LIVEKIT_URL: z.string().trim().optional().transform((v) => v || undefined).pipe(z.string().regex(/^wss?:\/\//, 'Must start with wss://').optional()),
   LIVEKIT_API_KEY: z.string().trim().optional().transform((v) => v || undefined),
   LIVEKIT_API_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  // File uploads (Supabase Storage). The URL may come from the name Supabase's own setup page uses.
+  SUPABASE_URL: z.string().trim().optional().transform((v) => (v || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || '').replace(/\/+$/, '') || undefined),
+  /** The secret key (sb_secret_… or the old service_role key). It has full access to the project: never send it to a client. */
+  SUPABASE_SECRET_KEY: z.string().trim().optional().transform((v) => v || undefined),
+  /** Has the folders Astrologers, Customers and Organization. Keep it private: files are opened through the API. */
+  SUPABASE_BUCKET: z.string().trim().optional().transform((v) => v || 'astrodrivetalksbucket'),
   OTP_TTL_MINUTES: z.coerce.number().int().min(2).max(30).default(10),
   /** Development only: return email OTP codes in the API response so they can be tested without SMTP. */
   OTP_DEV_ECHO: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),

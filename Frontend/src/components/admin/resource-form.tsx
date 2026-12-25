@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { FormikProvider, Form, setIn, useField, useFormikContext } from 'formik';
 import { isShown, type Field } from '@/lib/admin/resources';
 import type { FormState } from '@/app/actions/admin';
 import { useActionFormik } from '@/lib/forms/formik';
 import { yup } from '@/lib/forms/schemas';
 import { useSession } from '@/components/session/session-provider';
+import { PhotoPicker } from '@/components/photo-editor';
 import { useFieldError } from '@/components/ui/formik-fields';
 import { Button, cx } from '@/components/ui';
 import { humanize } from '@/lib/format';
@@ -103,7 +104,7 @@ function buildSchema(fields: Field[], isEdit: boolean) {
 }
 
 export function ResourceForm({
-  fields, values, action, cancelHref, isEdit, refOptions, otherValues, readOnly = false,
+  fields, values, action, cancelHref, isEdit, refOptions, otherValues, readOnly = false, photoFor,
 }: {
   fields: Field[];
   values?: Record<string, unknown>;
@@ -115,18 +116,24 @@ export function ResourceForm({
   otherValues?: Record<string, string>;
   /** Shows the record without letting it be changed (Read without Write). */
   readOnly?: boolean;
+  /** New records only: offers a profile photo, for every record or for these account types. */
+  photoFor?: true | string[];
 }) {
+  const [photo, setPhoto] = useState<File>();
+  const hasPhoto = (v: Record<string, unknown>) => !isEdit && !!photoFor && (photoFor === true || photoFor.includes(String(v.userType)));
   const isSuper = useSession().user?.userType === 'super_admin';
   const visible = useMemo(() => fields.filter((f) => (!f.superAdminOnly || isSuper) && !(isEdit && f.createOnly) && !(readOnly && f.type === 'password')), [fields, isEdit, readOnly, isSuper]);
   const initialValues = useMemo(() => visible.reduce<Record<string, unknown>>((acc, f) => setIn(acc, f.name, toInputValue(f, get(values, f.name))), {}), [visible, values]);
-  const showing = useCallback((v: unknown) => visible.filter((f) => isShown(f, (k) => get(v, k)) && !(isEdit && !isSuper && isPrivate(f, v))), [visible, isEdit, isSuper]);
+  const showing = useCallback((v: unknown) => visible.filter((f) => isShown(f, (k) => get(v, k)) && !(isEdit && !isSuper && isPrivate(f, v)))
+    .map((f) => (f.optionalWhen && get(v, f.optionalWhen.field) === f.optionalWhen.equals ? { ...f, required: false } : f)), [visible, isEdit, isSuper]);
   const validationSchema = useMemo(() => yup.lazy((v) => buildSchema(showing(v), isEdit)), [showing, isEdit]);
   const { formik, state } = useActionFormik<Record<string, unknown>, FormState>({
     initialValues, validationSchema, action,
     // Next keeps visited pages in memory, so without this the next "New" form would open with these details, password included.
-    onResult: (result, helpers) => { if (!isEdit && !result.error && !result.fieldErrors) helpers.resetForm(); },
+    onResult: (result, helpers) => { if (!isEdit && !result.error && !result.fieldErrors) { helpers.resetForm(); setPhoto(undefined); } },
     // Save what the form shows: the fixed option, plus the extra ones still ticked.
     prepare: (fd, v) => {
+      if (photo && hasPhoto(v)) fd.set('photo', photo);
       for (const f of visible) {
         const choice = fixedChoice(f, refOptions[f.name] ?? [], v, initialValues);
         if (!choice) continue;
@@ -149,6 +156,7 @@ export function ResourceForm({
           <p role="alert" className="rounded-2xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">Please fix the highlighted fields.</p>
         )}
         {readOnly && <p className="text-sm text-ink-600">View only. Your role can’t change this record.</p>}
+        {hasPhoto(formik.values) && <PhotoPicker name={String(formik.values.name ?? formik.values.displayName ?? '')} file={photo} onChange={setPhoto} />}
         {sections.map((section) => (
           <fieldset key={section ?? ''} disabled={readOnly} className={cx('min-w-0', section && 'border-t border-line pt-6')}>
             {section && <legend className="float-left mb-5 w-full text-lg font-semibold text-ink-900">{section}</legend>}

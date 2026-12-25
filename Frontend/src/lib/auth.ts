@@ -4,6 +4,7 @@ export interface CurrentUser {
   id: string;
   name: string;
   email?: string;
+  photoUrl?: string;
   userCode: string;
   userType: UserType;
   roles: string[];
@@ -11,7 +12,7 @@ export interface CurrentUser {
 }
 
 export interface MeResponse {
-  user: { _id: string; name: string; email?: string; userCode: string; userType: UserType };
+  user: { _id: string; name: string; email?: string; photoUrl?: string; userCode: string; userType: UserType };
   roles: string[];
   permissions: string[];
 }
@@ -32,6 +33,6 @@ export function permissionsFromToken(accessToken: string): string[] {
 export const safeNext = (next: string | null | undefined) => (next && next.startsWith('/') && !next.startsWith('//') ? next : '');
 
 export const toCurrentUser = (me: MeResponse): CurrentUser => ({
-  id: me.user._id, name: me.user.name, email: me.user.email, userCode: me.user.userCode, userType: me.user.userType,
+  id: me.user._id, name: me.user.name, email: me.user.email, photoUrl: me.user.photoUrl, userCode: me.user.userCode, userType: me.user.userType,
   roles: me.roles, permissions: me.permissions,
 });

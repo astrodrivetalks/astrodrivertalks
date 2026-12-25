@@ -21,8 +21,8 @@ interface DashboardData {
   revenue?: Record<string, Bucket>;
   refunds?: { pendingCount: number; pendingAmountMinor: number };
   support?: { openTickets: number };
-  recentTransactions?: { _id: string; code: string; type: string; netMinor: number; status: string; createdAt: string; userId?: { name: string } }[];
-  topAstrologers?: { _id: string; displayName: string; rating: number; consultationCount: number; isOnline: boolean; specializations: string[] }[];
+  recentTransactions?: { _id: string; code: string; type: string; netMinor: number; status: string; createdAt: string; userId?: { name: string; photoUrl?: string } }[];
+  topAstrologers?: { _id: string; displayName: string; photoUrl?: string; rating: number; consultationCount: number; isOnline: boolean; specializations: string[] }[];
   daily?: { date: string; consultations: number; amountMinor: number }[];
 }
 
@@ -202,7 +202,7 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
               {d.recentTransactions.map((t) => (
                 <tr key={t._id} className="border-b border-line last:border-0">
                   <td className="px-6 py-3"><Link href={`/admin/transactions/${t._id}`} className="font-mono text-xs hover:underline">{t.code}</Link><p className="text-xs text-ink-600">{formatDateTime(t.createdAt)}</p></td>
-                  <td className="px-3 py-3">{t.userId?.name ?? '—'}</td>
+                  <td className="px-3 py-3">{t.userId ? <span className="flex items-center gap-2.5"><Avatar name={t.userId.name} photo={t.userId.photoUrl} size={30} />{t.userId.name}</span> : '—'}</td>
                   <td className="px-3 py-3 text-ink-800">{humanize(t.type)}</td>
                   <td className="px-3 py-3 text-right font-semibold tabular">{formatMoney(t.netMinor)}</td>
                   <td className="px-6 py-3"><StatusBadge value={t.status} /></td>
@@ -222,7 +222,7 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
               <li key={a._id}>
                 <Link href={`/admin/astrologers/${a._id}`} className="flex items-center gap-3 rounded-2xl p-2.5 hover:bg-fundo">
                   <span className="w-5 text-center text-sm font-semibold text-ink-600 tabular">{i + 1}</span>
-                  <Avatar name={a.displayName} size={40} online={a.isOnline} />
+                  <Avatar name={a.displayName} photo={a.photoUrl} size={40} online={a.isOnline} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-ink-900">{a.displayName}</p>
                     <p className="truncate text-xs text-ink-600">{a.specializations.map(humanize).join(' · ')}</p>

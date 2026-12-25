@@ -84,8 +84,8 @@ export function view(c: Consultation, role: Role) {
 export async function details(ctx: Ctx, id: string) {
   const { c, role } = await load(ctx, id);
   const [astrologer, customer, birthProfile] = await Promise.all([
-    AstrologerModel.findById(c.astrologerId, { displayName: 1 }).lean(),
-    UserModel.findById(c.customerId, { name: 1 }).lean(),
+    AstrologerModel.findById(c.astrologerId, { displayName: 1, photoUrl: 1 }).lean(),
+    UserModel.findById(c.customerId, { name: 1, photoUrl: 1 }).lean(),
     role === 'astrologer' && c.birthProfileId && OPEN.includes(c.status)
       ? BirthProfileModel.findOne({ _id: c.birthProfileId, tenantId: ctx.tenantId, userId: c.customerId, deletedAt: null }, { profileName: 1, birthDetails: 1, birthPlace: 1 }).lean()
       : null,
@@ -93,6 +93,7 @@ export async function details(ctx: Ctx, id: string) {
   return {
     ...view(c, role), notes: c.notes, birthProfile,
     otherName: (role === 'customer' ? astrologer?.displayName : customer?.name) ?? (role === 'customer' ? 'Astrologer' : 'Customer'),
+    otherPhotoUrl: (role === 'customer' ? astrologer : customer)?.photoUrl,
     callsReady: c.type === 'chat' || callsConfigured(),
   };
 }

@@ -65,7 +65,7 @@ function Lobby({ d, canJoin, busy, error, onJoin }: { d: SessionDetails; canJoin
   const early = !!d.opensAt && now < new Date(d.opensAt).getTime();
   return (
     <Card className="flex flex-col items-center gap-4 p-8 text-center">
-      <Avatar name={d.otherName} size={72} />
+      <Avatar name={d.otherName} photo={d.otherPhotoUrl} size={72} />
       <div>
         <p className="font-display text-xl font-semibold text-ink-900">{d.otherName}</p>
         {d.scheduledAt && <p className="mt-1 text-sm text-ink-600">Scheduled for {formatDateTime(d.scheduledAt)}</p>}
@@ -200,7 +200,7 @@ function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails;
   return (
     <div className="space-y-4">
       <Card className="flex flex-wrap items-center gap-4 p-4">
-        <Avatar name={d.otherName} size={44} online={state.otherPresent} />
+        <Avatar name={d.otherName} photo={d.otherPhotoUrl} size={44} online={state.otherPresent} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-semibold text-ink-900">{d.otherName}</h1>
           <p className="text-xs text-ink-600" role="status">{!connected ? 'Connecting…' : state.otherPresent ? 'Here now' : state.startedAt ? 'Away' : `Waiting for ${d.otherName} to join`}</p>
@@ -212,7 +212,7 @@ function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails;
       {offline && <Alert tone="warning">Connection problem. Reconnecting…</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
       <div className={call ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : undefined}>
-        {call && <Call access={call} type={d.type as 'audio' | 'video'} otherName={d.otherName} onConnected={() => setConnected(true)} onLeave={onLeave} />}
+        {call && <Call access={call} type={d.type as 'audio' | 'video'} otherName={d.otherName} otherPhoto={d.otherPhotoUrl} onConnected={() => setConnected(true)} onLeave={onLeave} />}
         <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} onSend={send} /></Card>
       </div>
       <SharedDetails d={d} />

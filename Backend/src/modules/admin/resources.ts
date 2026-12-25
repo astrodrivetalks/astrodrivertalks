@@ -27,9 +27,9 @@ import { periodFilter } from '../audit/audit.service.js';
 
 const s = z.string().trim();
 const opt = (t: z.ZodType) => t.optional();
-const userRef = { path: 'userId', select: 'name email mobile userCode userType' };
-const customerRef = { path: 'customerId', select: 'name email mobile userCode userType' };
-const astrologerRef = { path: 'astrologerId', select: 'displayName slug code' };
+const userRef = { path: 'userId', select: 'name photoUrl email mobile userCode userType' };
+const customerRef = { path: 'customerId', select: 'name photoUrl email mobile userCode userType' };
+const astrologerRef = { path: 'astrologerId', select: 'displayName photoUrl slug code' };
 const checkPercent = (d: Record<string, unknown>) => {
   if (d.discountType === 'percent' && Number(d.value) > 100) throw AppError.badRequest('Validation failed', { value: ['Percent must be 0–100'] });
   return d;
@@ -109,14 +109,14 @@ export const resources: CrudResource[] = [
     name: 'audit-logs', model: AuditLogModel, scope: 'tenant', readOnly: true,
     searchFields: ['action', 'actorName', 'resourceType', 'resourceId', 'resourceLabel'],
     filterFields: ['resourceType', 'actorType', 'group', 'module', 'crud', 'source', 'platform', 'outcome'], listFilter: periodFilter,
-    create: z.object({}), populate: [{ path: 'actorId', select: 'name email userCode userType' }],
+    create: z.object({}), populate: [{ path: 'actorId', select: 'name photoUrl email userCode userType' }],
   },
 
   // ───────── Business ─────────
   {
     name: 'astrologers', model: AstrologerModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'AST' }, superAdminFields: ['phone', 'email'],
     beforeCreate: syncProfileContact, beforeUpdate: syncProfileContact, beforeDelete: assertNoAstrologerHistory,
-    populate: [{ path: 'userId', select: 'name userCode' }], // not the account's email or mobile: those need access to User Management
+    populate: [{ path: 'userId', select: 'name photoUrl userCode' }], // not the account's email or mobile: those need access to User Management
     searchFields: ['displayName', 'code', 'city', 'specializations', 'languages'], filterFields: ['status', 'kycStatus', 'isOnline', 'featured'],
     create: z.object({
       displayName: s.min(2), slug: s.toLowerCase().regex(/^[a-z0-9-]{3,60}$/, 'Lowercase letters, numbers and dashes'),
@@ -157,7 +157,7 @@ export const resources: CrudResource[] = [
   },
   {
     name: 'reviews', model: ReviewModel, scope: 'tenant', allowCreate: false,
-    searchFields: ['comment', 'customerName'], filterFields: ['status', 'astrologerId', 'rating'], populate: [astrologerRef],
+    searchFields: ['comment', 'customerName'], filterFields: ['status', 'astrologerId', 'rating'], populate: [astrologerRef, { path: 'customerId', select: 'photoUrl' }],
     create: z.object({}), update: z.object({ status: opt(z.enum(['published', 'hidden', 'flagged'])) }),
   },
 

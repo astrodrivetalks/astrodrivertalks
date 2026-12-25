@@ -8,6 +8,7 @@ import '../modules/auth/otp.model.js';
 import '../modules/auth/mfa.model.js';
 import '../modules/consultations/message.model.js';
 import '../modules/birth-profiles/birth-profile.model.js';
+import '../modules/uploads/upload.model.js';
 import '../modules/astrology-master/master.models.js';
 
 await connectDatabase();

@@ -64,7 +64,7 @@ export function AstrologerOverview() {
             <ul className="space-y-2">
               {d.items.map((r) => (
                 <li key={r._id} className="rounded-2xl border border-line p-3">
-                  <p className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold text-ink-900">{r.customerName ?? 'Customer'}</span><Stars value={r.rating} /></p>
+                  <p className="flex items-center justify-between gap-3 text-sm"><span className="flex items-center gap-2.5 font-semibold text-ink-900"><Avatar name={r.customerName ?? 'Customer'} photo={r.customerPhotoUrl} size={32} />{r.customerName ?? 'Customer'}</span><Stars value={r.rating} /></p>
                   {r.comment && <p className="mt-1 line-clamp-2 text-sm text-ink-800">{r.comment}</p>}
                 </li>
               ))}
@@ -131,7 +131,7 @@ function Sessions({ items, canJoin }: { items: MyConsultation[]; canJoin: boolea
     <ul className="space-y-2">
       {items.map((c) => (
         <li key={c._id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line p-3">
-          <Avatar name={c.customerId?.name ?? 'Customer'} size={40} />
+          <Avatar name={c.customerId?.name ?? 'Customer'} photo={c.customerId?.photoUrl} size={40} />
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold text-ink-900">{c.customerId?.name ?? 'Customer'}</p>
             <p className="text-xs text-ink-600">{MODE[c.type]} · {c.durationMinutes} min · {c.scheduledAt ? formatDateTime(c.scheduledAt) : 'Waiting now'}</p>

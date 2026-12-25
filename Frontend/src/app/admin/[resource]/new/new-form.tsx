@@ -1,8 +1,9 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { NEW_ASTROLOGER, Redirect, editsInUserManagement } from '@/components/admin/astrologer-redirect';
-import { formFields, getResource } from '@/lib/admin/resources';
+import { formFields, getResource, type Field } from '@/lib/admin/resources';
 import { can } from '@/lib/permissions';
 import { useSession } from '@/components/session/session-provider';
 import { saveResource } from '@/app/actions/admin';
@@ -20,10 +21,17 @@ export function NewForm({ slug }: { slug: string }) {
 }
 
 const ASTROLOGER = { userType: 'astrologer' };
+/** Which new records can have a profile photo. In User Management it depends on the account type. */
+const PHOTO: Record<string, true | string[]> = { staff: ['astrologer', 'customer'], customers: true, astrologers: true };
+
+/** User Management can also add a customer, who may have only a mobile number. */
+const withCustomer = (fields?: Field[]) => fields?.map((f) => (
+  f.name === 'userType' ? { ...f, options: [...f.options!, 'customer'] } : f.name === 'email' ? { ...f, optionalWhen: { field: 'userType', equals: 'customer' } } : f));
 
 function GenericNewForm({ slug }: { slug: string }) {
   const r = getResource(slug)!;
-  const fields = formFields(r, can(useSession().user, 'ASTROLOGERS', 'WRITE'));
+  const withProfile = can(useSession().user, 'ASTROLOGERS', 'WRITE');
+  const fields = useMemo(() => { const all = formFields(r, withProfile); return slug === 'staff' ? withCustomer(all) : all; }, [r, slug, withProfile]);
   const refOptions = useRefOptions(fields);
   const type = useSearchParams().get('type');
   const astrologer = slug === 'staff' && type === 'astrologer';
@@ -33,7 +41,7 @@ function GenericNewForm({ slug }: { slug: string }) {
       <PageHeader title={title} crumbs={[{ label: 'Admin', href: '/admin' }, { label: r.label, href: `/admin/${r.slug}` }, { label: 'New' }]} />
       <Card className="max-w-4xl p-6 md:p-8">
         {refOptions ? (
-          <ResourceForm key={String(astrologer)} values={astrologer ? ASTROLOGER : undefined} fields={fields!} action={saveResource.bind(null, r.slug, null, fields)} cancelHref={`/admin/${r.slug}${astrologer ? '?userType=astrologer' : ''}`} isEdit={false} refOptions={refOptions} />
+          <ResourceForm key={String(astrologer)} values={astrologer ? ASTROLOGER : undefined} fields={fields!} action={saveResource.bind(null, r.slug, null, fields)} cancelHref={`/admin/${r.slug}${astrologer ? '?userType=astrologer' : ''}`} isEdit={false} photoFor={PHOTO[slug]} refOptions={refOptions} />
         ) : <Skeleton className="h-96" />}
       </Card>
     </>

@@ -14,7 +14,7 @@ export function AstrologerCard({ a }: { a: PublicAstrologer }) {
   return (
     <Link href={`/astrologers/${a.slug}`} className="group flex flex-col rounded-[var(--radius-card)] border border-line bg-surface p-5 transition hover:-translate-y-0.5 hover:border-ink-900/20 hover:shadow-[0_12px_30px_-18px_rgba(23,22,19,0.35)]">
       <div className="flex items-start gap-4">
-        <Avatar name={a.displayName} size={56} online={a.isOnline} />
+        <Avatar name={a.displayName} photo={a.photoUrl} size={56} online={a.isOnline} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 className="truncate font-display text-base font-semibold text-ink-900">{a.displayName}</h3>

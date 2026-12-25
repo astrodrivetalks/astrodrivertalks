@@ -43,7 +43,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         <Card className="overflow-hidden">
           <div className="h-24 bg-primary-100" aria-hidden />
           <div className="-mt-12 px-6 pb-6">
-            <div className="rounded-full border-4 border-surface bg-surface w-fit"><Avatar name={a.displayName} size={96} online={a.isOnline} /></div>
+            <div className="rounded-full border-4 border-surface bg-surface w-fit"><Avatar name={a.displayName} photo={a.photoUrl} size={96} online={a.isOnline} /></div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <h1 className="font-display text-3xl font-bold tracking-tight text-ink-900">{a.displayName}</h1>
               <BadgeCheck size={22} className="text-success" aria-label="Verified" />
@@ -83,7 +83,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
               {reviews.map((r) => (
                 <li key={r._id} className="py-4">
                   <div className="flex items-center justify-between">
-                    <p className="font-semibold text-ink-900">{r.customerName ?? 'Customer'}</p>
+                    <p className="flex items-center gap-2.5 font-semibold text-ink-900"><Avatar name={r.customerName ?? 'Customer'} size={36} />{r.customerName ?? 'Customer'}</p>{/* initials only: anyone can open this page */}
                     <span className="text-sm text-warning" aria-label={`${r.rating} out of 5`}>{'★'.repeat(r.rating)}<span className="text-line">{'★'.repeat(5 - r.rating)}</span></span>
                   </div>
                   {r.comment && <p className="mt-1.5 text-sm text-ink-800">{r.comment}</p>}

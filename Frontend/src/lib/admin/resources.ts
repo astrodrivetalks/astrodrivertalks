@@ -10,6 +10,8 @@ export interface Field {
   required?: boolean;
   help?: string;
   placeholder?: string;
+  /** Not required while `field` has the value `equals`. */
+  optionalWhen?: { field: string; equals: string };
   createOnly?: boolean;
   superAdminOnly?: boolean; // the API also hides the value from everyone else
   clearable?: boolean; // saving it empty removes the value (other fields stay unchanged when left empty)
@@ -24,7 +26,7 @@ export interface Field {
   lookup?: 'customers' | 'astrologers' | 'astrologer-accounts' | 'roles'; // for ref/refs: /admin/lookups list to load options from
 }
 export type ColumnType = 'text' | 'strong' | 'money' | 'status' | 'date' | 'datetime' | 'boolean' | 'tags' | 'rating' | 'ref' | 'mono' | 'percent' | 'number' | 'person';
-export interface Column { key: string; label: string; type?: ColumnType; refLabel?: string; align?: 'right' }
+export interface Column { key: string; label: string; type?: ColumnType; refLabel?: string; photoKey?: string; align?: 'right' } // photoKey: for a person, where their photo is (photoUrl by default)
 export interface Filter { key: string; label: string; options: string[]; tabs?: boolean } // tabs: shown as tabs above the list instead of a dropdown
 export interface ResourceConfig {
   slug: string;
@@ -120,7 +122,7 @@ export const RESOURCES: ResourceConfig[] = [
     slug: 'customers', api: 'users', label: 'Customers', singular: 'Customer', group: 'Operations', icon: 'Users', fixedQuery: { userType: 'customer' },
     description: 'Customer accounts and their status.', titleKey: 'name', searchPlaceholder: 'Search name, email, mobile…',
     columns: [
-      { key: 'name', label: 'Name', type: 'strong' }, { key: 'userCode', label: 'Code', type: 'mono' }, { key: 'email', label: 'Email' },
+      { key: 'name', label: 'Name', type: 'person' }, { key: 'userCode', label: 'Code', type: 'mono' }, { key: 'email', label: 'Email' },
       { key: 'mobile', label: 'Mobile' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Joined', type: 'date' },
     ],
     filters: [{ key: 'status', label: 'Status', options: USER_STATUS }],
@@ -133,7 +135,7 @@ export const RESOURCES: ResourceConfig[] = [
     slug: 'reviews', api: 'reviews', label: 'Reviews', singular: 'Review', group: 'Operations', icon: 'Star',
     description: 'Moderate customer ratings and comments.', titleKey: 'customerName', canCreate: false,
     columns: [
-      { key: 'astrologerId', label: 'Astrologer', type: 'ref', refLabel: 'displayName' }, { key: 'customerName', label: 'Customer' },
+      { key: 'astrologerId', label: 'Astrologer', type: 'ref', refLabel: 'displayName' }, { key: 'customerName', label: 'Customer', type: 'person', photoKey: 'customerId.photoUrl' },
       { key: 'rating', label: 'Rating', type: 'rating' }, { key: 'comment', label: 'Comment' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Date', type: 'date' },
     ],
     filters: [{ key: 'status', label: 'Status', options: ['published', 'hidden', 'flagged'] }],
@@ -143,7 +145,7 @@ export const RESOURCES: ResourceConfig[] = [
     slug: 'tickets', api: 'tickets', label: 'Support tickets', singular: 'Ticket', group: 'Operations', icon: 'LifeBuoy',
     description: 'Customer complaints, payment issues and privacy requests.', titleKey: 'subject',
     columns: [
-      { key: 'code', label: 'Code', type: 'mono' }, { key: 'subject', label: 'Subject', type: 'strong' }, { key: 'customerName', label: 'Customer' },
+      { key: 'code', label: 'Code', type: 'mono' }, { key: 'subject', label: 'Subject', type: 'strong' }, { key: 'customerName', label: 'Customer', type: 'person', photoKey: 'userId.photoUrl' },
       { key: 'category', label: 'Category', type: 'status' }, { key: 'priority', label: 'Priority', type: 'status' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Opened', type: 'datetime' },
     ],
     filters: [
@@ -430,7 +432,7 @@ export const RESOURCES: ResourceConfig[] = [
     slug: 'staff', api: 'users', listApi: 'user-directory', label: 'User Management', singular: 'Staff member', group: 'Access', icon: 'UserCog',
     description: 'All accounts and astrologers in one list. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', 
     searchPlaceholder: 'Search name, email, mobile, astrologer…',
-    columns: [{ key: 'name', label: 'Name', type: 'strong' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' },
+    columns: [{ key: 'name', label: 'Name', type: 'person' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' },
       { key: 'astrologer.displayName', label: 'Astrologer profile' }, { key: 'astrologer.specializations', label: 'Specializations', type: 'tags' }, { key: 'astrologer.status', label: 'Profile status', type: 'status' },
       { key: 'status', label: 'Account', type: 'status' }, { key: 'lastLoginAt', label: 'Last login', type: 'datetime' }],
     filters: [{ key: 'userType', label: 'Type', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer', 'customer'], tabs: true }, { key: 'status', label: 'Account', options: [...USER_STATUS, 'no_account'] }],

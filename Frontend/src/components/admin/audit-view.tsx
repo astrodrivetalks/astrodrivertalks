@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Fragment, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { QueryView } from '@/components/session/query-view';
-import { Badge, Card, EmptyState, Skeleton, cx, type Tone } from '@/components/ui';
+import { Avatar, Badge, Card, EmptyState, Skeleton, cx, type Tone } from '@/components/ui';
 import type { Paged } from '@/lib/api/errors';
 import { useApi } from '@/lib/api/use-api';
 import { formatDateTime, humanize } from '@/lib/format';
@@ -21,7 +21,7 @@ interface PageRow { key: string; label: string; app: 'admin' | 'app'; portal: Co
 interface Summary { groups: { name: string; pages: PageRow[] }[]; totals: { portal: Counts; mobile: Counts; failed: number } }
 interface Change { field: string; from?: unknown; to?: unknown }
 interface Entry {
-  _id: string; createdAt: string; actorName?: string; actorId?: { name?: string }; actorType?: string; actorRoles?: string[];
+  _id: string; createdAt: string; actorName?: string; actorId?: { name?: string; photoUrl?: string }; actorType?: string; actorRoles?: string[];
   action: string; crud?: Crud; module?: string; group?: string; resourceType: string; resourceId?: string; resourceLabel?: string;
   changes?: (Change | string)[]; outcome?: string; statusCode?: number; source?: Source; platform?: string; page?: string; ip?: string;
 }
@@ -209,8 +209,13 @@ function Entries({ data, labels, page, link }: { data: Paged<Entry>; labels: Map
                   <tr className="border-b border-line align-top hover:bg-primary-50/60">
                     <td className="px-4 py-3 whitespace-nowrap text-ink-800">{formatDateTime(e.createdAt)}</td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-ink-900">{e.actorName ?? e.actorId?.name ?? (e.actorType === 'guest' ? 'Guest' : '—')}</div>
-                      {e.actorType !== 'guest' && <div className="text-xs text-ink-600">{role.map((r) => humanize(r.toLowerCase())).join(', ')}</div>}
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={e.actorName ?? e.actorId?.name ?? (e.actorType === 'guest' ? 'Guest' : undefined)} photo={e.actorId?.photoUrl} size={32} />
+                        <div>
+                          <div className="font-semibold text-ink-900">{e.actorName ?? e.actorId?.name ?? (e.actorType === 'guest' ? 'Guest' : '—')}</div>
+                          {e.actorType !== 'guest' && <div className="text-xs text-ink-600">{role.map((r) => humanize(r.toLowerCase())).join(', ')}</div>}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       {e.crud ? <Badge tone={CRUD_TONE[e.crud]}>{humanize(e.crud)}</Badge> : <span className="font-mono text-xs">{e.action}</span>}

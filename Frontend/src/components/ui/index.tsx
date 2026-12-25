@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import { humanize } from '@/lib/format';
+import { Photo } from './photo';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 export { cx };
@@ -54,13 +55,15 @@ export function StatusBadge({ value }: { value: unknown }) {
   return <Badge tone={toneFor(value)}>{label}</Badge>;
 }
 
-export function Avatar({ name, size = 40, online }: { name?: string; size?: number; online?: boolean }) {
+/** The person's photo, or their initials. */
+export function Avatar({ name, photo, size = 40, online }: { name?: string; photo?: string | null; size?: number; online?: boolean }) {
   const init = (name ?? '?').split(/\s+/).filter((p) => !/^(dr|shri|guru|pandit|acharya)\.?$/i.test(p)).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
       <span className="flex h-full w-full items-center justify-center rounded-full bg-primary-200 font-ui font-semibold text-ink-900" style={{ fontSize: size * 0.36 }}>
         {init}
       </span>
+      {photo && <Photo src={photo} />}
       {online !== undefined && (
         <span className={cx('absolute right-0 bottom-0 rounded-full border-2 border-surface', online ? 'bg-success' : 'bg-ink-400')} style={{ width: size * 0.28, height: size * 0.28 }} aria-label={online ? 'Online' : 'Offline'} />
       )}

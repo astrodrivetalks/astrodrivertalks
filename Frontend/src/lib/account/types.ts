@@ -3,8 +3,8 @@ export interface LedgerEntry { _id: string; direction: 'credit' | 'debit'; categ
 export interface MyConsultation {
   _id: string; code: string; type: 'chat' | 'audio' | 'video'; mode: 'instant' | 'scheduled'; scheduledAt?: string; durationMinutes: number;
   ratePerMinuteMinor: number; amountMinor: number; status: string; paymentStatus: string; notes?: string; createdAt: string; reviewed?: boolean;
-  astrologerId?: { _id: string; displayName: string; slug: string } | null;
-  customerId?: { _id: string; name: string } | null;
+  astrologerId?: { _id: string; displayName: string; slug: string; photoUrl?: string } | null;
+  customerId?: { _id: string; name: string; photoUrl?: string } | null;
 }
 export type SessionRole = 'customer' | 'astrologer';
 /** A live session as the API reports it. remainingMs is missing until both people have joined. */
@@ -13,7 +13,7 @@ export interface SessionState {
   scheduledAt?: string; opensAt?: string | null; startedAt?: string; endedAt?: string; remainingMs?: number; otherPresent: boolean;
 }
 export interface SessionDetails extends SessionState {
-  otherName: string; notes?: string; callsReady: boolean;
+  otherName: string; otherPhotoUrl?: string; notes?: string; callsReady: boolean;
   birthProfile?: Pick<BirthProfile, 'profileName' | 'birthDetails' | 'birthPlace'> | null;
 }
 export interface ChatMessage { _id: string; senderRole: SessionRole; body: string; createdAt: string }
@@ -44,5 +44,5 @@ export interface Payout {
   _id: string; code: string; periodFrom?: string; periodTo?: string; grossMinor: number; commissionMinor?: number; taxWithheldMinor?: number; netMinor: number;
   status: string; reference?: string; createdAt: string;
 }
-export interface MyReview { _id: string; rating: number; comment?: string; customerName?: string; createdAt: string }
+export interface MyReview { _id: string; rating: number; comment?: string; customerName?: string; customerPhotoUrl?: string; createdAt: string }
 export interface MyReviews { items: MyReview[]; total: number; page: number; limit: number; average: number; counts: { rating: number; count: number }[] }
