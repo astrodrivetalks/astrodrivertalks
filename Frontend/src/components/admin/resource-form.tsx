@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo } from 'react';
-import { FormikProvider, Form, setIn, useField } from 'formik';
+import { FormikProvider, Form, setIn, useField, useFormikContext } from 'formik';
 import type { Field } from '@/lib/admin/resources';
 import type { FormState } from '@/app/actions/admin';
 import { useActionFormik } from '@/lib/forms/formik';
@@ -12,14 +12,27 @@ import { useFieldError } from '@/components/ui/formik-fields';
 import { Button, cx } from '@/components/ui';
 import { humanize } from '@/lib/format';
 
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; code?: string };
 const get = (obj: unknown, path: string): unknown =>
   path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), obj);
+
+/**
+ * For a field with `fixedWhen`: the option that is always ticked, and the only others to show. Those are extra roles the
+ * record already had, which stay visible so that access is never hidden and can be removed. Undefined when it doesn't apply.
+ */
+function fixedChoice(f: Field, options: Option[], values: unknown, initial: unknown) {
+  if (!f.fixedWhen || get(values, f.fixedWhen.field) !== f.fixedWhen.equals) return undefined;
+  const fixed = options.find((o) => o.code === f.fixedWhen!.code);
+  if (!fixed) return undefined;
+  const had = get(initial, f.fixedWhen.field) === f.fixedWhen.equals ? (get(initial, f.name) as string[]) : [];
+  return { fixed, extras: options.filter((o) => o !== fixed && had.includes(o.value)) };
+}
 
 const inputCls = 'mt-1.5 w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 focus:border-ink-900 focus:ring-2 focus:ring-primary-300 focus:outline-none aria-[invalid=true]:border-danger';
 
 function toInputValue(f: Field, v: unknown): unknown {
   if (f.type === 'boolean') return Boolean(v);
+  if (f.type === 'flags') return Object.fromEntries((f.options ?? []).map((o) => [o, Boolean(get(v, o))]));
   if (f.type === 'refs') return Array.isArray(v) ? v.map((x) => String(typeof x === 'object' && x ? (x as { _id?: string })._id : x)) : [];
   if (v === undefined || v === null) return '';
   if (f.type === 'ref') return typeof v === 'object' ? String((v as { _id?: string })._id ?? '') : String(v);
@@ -43,6 +56,7 @@ function ruleFor(f: Field, isEdit: boolean): yup.AnySchema {
   switch (f.type) {
     case 'boolean': return yup.boolean();
     case 'refs': return yup.array(yup.string());
+    case 'flags': return yup.object();
     case 'number': {
       const s = yup.number().transform(emptyToUndef).typeError(`${f.label} must be a number.`);
       return f.required ? s.required(need) : s;
@@ -101,7 +115,19 @@ export function ResourceForm({
   const visible = useMemo(() => fields.filter((f) => (!f.superAdminOnly || isSuper) && !(isEdit && f.createOnly) && !(readOnly && f.type === 'password')), [fields, isEdit, readOnly, isSuper]);
   const initialValues = useMemo(() => visible.reduce<Record<string, unknown>>((acc, f) => setIn(acc, f.name, toInputValue(f, get(values, f.name))), {}), [visible, values]);
   const validationSchema = useMemo(() => buildSchema(visible, isEdit), [visible, isEdit]);
-  const { formik, state } = useActionFormik<Record<string, unknown>, FormState>({ initialValues, validationSchema, action });
+  const { formik, state } = useActionFormik<Record<string, unknown>, FormState>({
+    initialValues, validationSchema, action,
+    // Save what the form shows: the fixed option, plus the extra ones still ticked.
+    prepare: (fd, v) => {
+      for (const f of visible) {
+        const choice = fixedChoice(f, refOptions[f.name] ?? [], v, initialValues);
+        if (!choice) continue;
+        const ticked = get(v, f.name) as string[];
+        fd.delete(f.name);
+        for (const o of [choice.fixed, ...choice.extras.filter((x) => ticked.includes(x.value))]) fd.append(f.name, o.value);
+      }
+    },
+  });
   // The API reports nested problems on the parent key (e.g. "rates"), so show those on each child field too.
   const serverError = (name: string) => state.fieldErrors?.[name.split('.')[0]]?.join(' ');
 
@@ -127,6 +153,7 @@ export function ResourceForm({
 
 function AdminField({ f, isEdit, options, serverError }: { f: Field; isEdit: boolean; options: Option[]; serverError?: string }) {
   const [field, , helpers] = useField(f.type === 'boolean' ? { name: f.name, type: 'checkbox' } : f.name);
+  const { values, initialValues } = useFormikContext();
   const err = useFieldError(f.name) ?? serverError;
   const id = `f-${f.name.replace(/\./g, '-')}`;
   const a11y = { 'aria-invalid': !!err, 'aria-describedby': f.help || err ? `${id}-hint` : undefined };
@@ -138,7 +165,26 @@ function AdminField({ f, isEdit, options, serverError }: { f: Field; isEdit: boo
       </label>
     );
   }
+  if (f.type === 'flags') {
+    const flags = (field.value ?? {}) as Record<string, boolean>;
+    return (
+      <fieldset className={cx(f.wide && 'md:col-span-2')} aria-describedby={a11y['aria-describedby']}>
+        <legend className="text-sm font-medium text-ink-900">{f.label}</legend>
+        <div className="mt-1.5 flex flex-wrap gap-2">
+          {f.options?.map((o) => (
+            <label key={o} className="flex cursor-pointer items-center gap-2 rounded-full border border-line px-4 py-2 text-sm has-[:checked]:border-ink-900 has-[:checked]:bg-primary-100">
+              <input type="checkbox" name={`${f.name}.${o}`} checked={!!flags[o]} onChange={() => helpers.setValue({ ...flags, [o]: !flags[o] })} className="accent-ink-900" /> {f.optionLabels?.[o] ?? humanize(o)}
+            </label>
+          ))}
+        </div>
+        {(err || f.help) && <p id={`${id}-hint`} className={cx('mt-1.5 text-xs', err ? 'font-medium text-danger' : 'text-ink-600')}>{err ?? f.help}</p>}
+      </fieldset>
+    );
+  }
   const value = (field.value ?? '') as string;
+  const choice = f.type === 'refs' ? fixedChoice(f, options, values, initialValues) : undefined;
+  const shown = choice ? [choice.fixed, ...choice.extras] : options;
+  const help = choice ? `${choice.fixed.label} is set automatically for this account type.${choice.extras.length ? ' Untick the other roles to remove them.' : ''}` : f.help;
   return (
     <div className={cx(f.wide && 'md:col-span-2')}>
       <label htmlFor={id} className="text-sm font-medium text-ink-900">
@@ -153,12 +199,13 @@ function AdminField({ f, isEdit, options, serverError }: { f: Field; isEdit: boo
         </select>
       ) : f.type === 'refs' ? (
         <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-labelledby={id}>
-          {options.map((o) => {
+          {shown.map((o) => {
             const list = (field.value as string[]) ?? [];
-            const checked = list.includes(o.value);
+            const fixed = o === choice?.fixed;
+            const checked = fixed || list.includes(o.value);
             return (
               <label key={o.value} className="flex cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm has-[:checked]:border-ink-900 has-[:checked]:bg-primary-100">
-                <input type="checkbox" checked={checked} onChange={() => helpers.setValue(checked ? list.filter((x) => x !== o.value) : [...list, o.value])} className="accent-ink-900" /> {o.label}
+                <input type="checkbox" checked={checked} disabled={fixed} onChange={() => helpers.setValue(checked ? list.filter((x) => x !== o.value) : [...list, o.value])} className="accent-ink-900" /> {o.label}
               </label>
             );
           })}
@@ -171,7 +218,7 @@ function AdminField({ f, isEdit, options, serverError }: { f: Field; isEdit: boo
           placeholder={f.placeholder} autoComplete={f.type === 'password' ? 'new-password' : undefined} {...a11y} className={inputCls}
         />
       )}
-      {(err || f.help) && <p id={`${id}-hint`} className={cx('mt-1.5 text-xs', err ? 'font-medium text-danger' : 'text-ink-600')}>{err ?? f.help}</p>}
+      {(err || help) && <p id={`${id}-hint`} className={cx('mt-1.5 text-xs', err ? 'font-medium text-danger' : 'text-ink-600')}>{err ?? help}</p>}
     </div>
   );
 }

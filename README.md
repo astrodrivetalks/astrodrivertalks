@@ -36,6 +36,7 @@ cd Native_App/customer-app && npm install && npx expo start
 - **MFA:** accounts that can open the admin panel must also pass a Google Authenticator code. Every sign-in route answers `{ mfa: { status: 'setup' | 'verify', challengeToken } }` for them instead of `tokens`; `POST /auth/mfa/verify` with `{ challengeToken, code }` returns the tokens. The first sign-in sets up the app and shows 8 one-time recovery codes. A Super Admin can reset a lost phone on the user's page; for a locked-out Super Admin run `db:create-admin` with `RESET_MFA=true`. Set `MFA_ENCRYPTION_KEY` once, before anyone sets up MFA.
 - **Email:** Firebase has no email-code sign-in, so the backend issues 6-digit codes (HMAC-hashed, 10-minute expiry, 5 attempts, 60 s resend cooldown, 5 per hour) and sends them over `SMTP_URL`. Without SMTP in development, set `OTP_DEV_ECHO=true` to see codes on screen.
 - Codes sign in customers and astrologers only; staff accounts keep password login.
+- **Astrologers:** signing in with Google or an email code links the account to the astrologer profile with the same private email, if that profile has no *Sign-in account* yet. To move a profile to another account, clear *Sign-in account* on the astrologer and sign in again.
 
 ## How the website talks to the API
 
@@ -61,7 +62,9 @@ All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or
 | GET | `/public/{astrologers,astrologers/:slug,horoscopes,banners,faqs,services,pages/:slug}` | – |
 | GET/POST | `/me/{wallet,wallet/ledger,wallet/promo-check,wallet/recharge,transactions,consultations,tickets}` | Bearer |
 | GET | `/me/consultations/:id` · `/me/consultations/:id/messages` | Bearer (customer or astrologer) |
+| GET/PATCH | `/me/astrologer-profiles[/:id]` (chat / call / video offered) | Bearer (astrologer) |
 | POST | `/me/consultations/:id/{join,sync,messages,end}` (live chat and calls) | Bearer (customer or astrologer) |
 | POST | `/me/consultations/:id/{cancel,review}` · `/me/tickets/:id/messages` | Bearer |
 | GET | `/admin/dashboard` | Bearer (staff) |
+| GET | `/admin/user-directory` (User Management list: accounts and astrologers together) | Bearer (staff, `USERS.READ`) |
 | GET/POST/PATCH/DELETE | `/admin/:resource[/:id]` (30 resources, permission `MODULE.ACTION`) | Bearer (staff) |

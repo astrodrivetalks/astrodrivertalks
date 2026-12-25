@@ -4,12 +4,13 @@ import { z } from 'zod';
 import { authenticate, requirePermission as can } from '../auth/auth.middleware.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import { flatten } from '../../shared/utils/flatten.js';
 import { objectId } from '../../shared/utils/zod.js';
 import { TransactionModel, WalletLedgerModel } from '../commerce/commerce.models.js';
 import { credit, getOrCreateWallet, withTransaction } from '../commerce/wallet.service.js';
 import { PromoCodeModel } from '../growth/growth.models.js';
 import { ConsultationModel } from '../consultations/consultation.model.js';
-import { ReviewModel } from '../catalog/catalog.models.js';
+import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
 import * as consultations from '../consultations/consultation.service.js';
 import { astrologerIdsOf, completeOverdue } from '../consultations/session.service.js';
 import { sessionRouter } from '../consultations/session.routes.js';
@@ -145,6 +146,23 @@ customerRouter.post('/consultations/:id/review', can('APP_CONSULTATIONS.WRITE'),
 }));
 
 customerRouter.use('/consultations', sessionRouter);
+
+/** The signed-in astrologer's own profile (linked in Admin → Astrologers) and the kinds of session it offers. */
+const OWN_PROFILE = { displayName: 1, availability: 1, rates: 1 };
+customerRouter.get('/astrologer-profiles', can('APP_CONSULTATIONS.READ'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await AstrologerModel.find({ tenantId: req.tenant!.id, userId: req.auth!.userId }, OWN_PROFILE).lean() });
+}));
+customerRouter.patch('/astrologer-profiles/:id', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
+  const { id } = z.object({ id: objectId }).parse(req.params);
+  const flag = z.boolean().optional();
+  const { availability } = z.object({ availability: z.object({ chat: flag, audio: flag, video: flag }) }).parse(req.body);
+  const own = { _id: id, tenantId: req.tenant!.id, userId: req.auth!.userId };
+  const before = await AstrologerModel.findOne(own, OWN_PROFILE).lean();
+  const after = await AstrologerModel.findOneAndUpdate(own, { $set: flatten({ availability }) }, { returnDocument: 'after', projection: OWN_PROFILE }).lean();
+  if (!after) throw AppError.notFound('Astrologer profile not found');
+  auditChange(req, { before, after });
+  res.json({ success: true, data: after });
+}));
 
 customerRouter.get('/tickets', can('APP_SUPPORT.READ'), asyncHandler(async (req, res) => {
   res.json({ success: true, data: await SupportTicketModel.find({ tenantId: req.tenant!.id, userId: req.auth!.userId }).sort({ createdAt: -1 }).limit(50).lean() });

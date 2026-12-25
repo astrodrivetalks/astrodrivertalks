@@ -1,25 +1,30 @@
 // Plain data (no functions) so it can be shared by Server Components, Server Actions and Client Components.
 
-export type FieldType = 'text' | 'textarea' | 'number' | 'money' | 'select' | 'tags' | 'boolean' | 'date' | 'datetime' | 'email' | 'password' | 'ref' | 'refs';
+export type FieldType = 'text' | 'textarea' | 'number' | 'money' | 'select' | 'tags' | 'boolean' | 'date' | 'datetime' | 'email' | 'password' | 'ref' | 'refs' | 'flags';
 export interface Field {
   name: string; // dot paths allowed, e.g. rates.chat
   label: string;
   type: FieldType;
-  options?: string[];
+  options?: string[]; // for flags: the keys of an object of yes/no values, shown as one multi-select
+  optionLabels?: Record<string, string>;
   required?: boolean;
   help?: string;
   placeholder?: string;
   createOnly?: boolean;
   superAdminOnly?: boolean; // the API also hides the value from everyone else
+  clearable?: boolean; // saving it empty removes the value (other fields stay unchanged when left empty)
   wide?: boolean;
+  /** For refs: while `field` has the value `equals`, the option with this code is always ticked and the others are hidden. */
+  fixedWhen?: { field: string; equals: string; code: string };
   lookup?: 'customers' | 'astrologers' | 'astrologer-accounts' | 'roles'; // for ref/refs: /admin/lookups list to load options from
 }
 export type ColumnType = 'text' | 'strong' | 'money' | 'status' | 'date' | 'datetime' | 'boolean' | 'tags' | 'rating' | 'ref' | 'mono' | 'percent' | 'number' | 'person';
 export interface Column { key: string; label: string; type?: ColumnType; refLabel?: string; align?: 'right' }
-export interface Filter { key: string; label: string; options: string[] }
+export interface Filter { key: string; label: string; options: string[]; tabs?: boolean } // tabs: shown as tabs above the list instead of a dropdown
 export interface ResourceConfig {
   slug: string;
   api: string;
+  listApi?: string; // when the list comes from another endpoint than the records
   label: string;
   singular: string;
   group: string;
@@ -72,7 +77,7 @@ export const RESOURCES: ResourceConfig[] = [
       { key: 'displayName', label: 'Astrologer', type: 'person' }, { key: 'specializations', label: 'Specializations', type: 'tags' },
       { key: 'rates.chat', label: 'Chat / min', type: 'money', align: 'right' }, { key: 'rating', label: 'Rating', type: 'rating' },
       { key: 'consultationCount', label: 'Sessions', type: 'number', align: 'right' }, { key: 'kycStatus', label: 'KYC', type: 'status' },
-      { key: 'status', label: 'Status', type: 'status' }, { key: 'isOnline', label: 'Online', type: 'boolean' },
+      { key: 'status', label: 'Status', type: 'status' }, { key: 'isOnline', label: 'Online', type: 'boolean' }, { key: 'userId', label: 'Sign-in account', type: 'ref', refLabel: 'name' },
     ],
     filters: [
       { key: 'status', label: 'Status', options: ['pending', 'approved', 'rejected', 'suspended'] },
@@ -82,9 +87,9 @@ export const RESOURCES: ResourceConfig[] = [
     fields: [
       { name: 'displayName', label: 'Display name', type: 'text', required: true },
       { name: 'slug', label: 'Profile URL slug', type: 'text', required: true, help: 'Lowercase, e.g. ravi-kumar' },
-      { name: 'phone', label: 'Phone number (private)', type: 'text', placeholder: '+919876543210', superAdminOnly: true, help: 'Only Super Admins can see this.' },
-      { name: 'email', label: 'Email (private)', type: 'email', superAdminOnly: true, help: 'Only Super Admins can see this.' },
-      { name: 'userId', label: 'Sign-in account', type: 'ref', lookup: 'astrologer-accounts', wide: true, help: 'The account this astrologer signs in with to answer chats and calls. Create it in User Management with the type Astrologer.' },
+      { name: 'phone', label: 'Phone number (private)', type: 'text', placeholder: '+919876543210', superAdminOnly: true, clearable: true, help: 'Only Super Admins can see this.' },
+      { name: 'email', label: 'Email (private)', type: 'email', superAdminOnly: true, clearable: true, help: 'Only Super Admins can see this. The astrologer can sign in with Google or an email code using this address.' },
+      { name: 'userId', label: 'Sign-in account', type: 'ref', lookup: 'astrologer-accounts', clearable: true, wide: true, help: 'The account this astrologer signs in with to answer chats and calls. Leave it empty to link it automatically the first time they sign in with the private email above. An account chosen here is never replaced.' },
       { name: 'headline', label: 'Headline', type: 'text', wide: true },
       { name: 'bio', label: 'Biography', type: 'textarea', wide: true },
       { name: 'gender', label: 'Gender', type: 'select', options: ['male', 'female', 'other', 'undisclosed'] },
@@ -97,9 +102,7 @@ export const RESOURCES: ResourceConfig[] = [
       { name: 'rates.audio', label: 'Audio rate / min (₹)', type: 'money' },
       { name: 'rates.video', label: 'Video rate / min (₹)', type: 'money' },
       { name: 'commissionPercent', label: 'Platform commission (%)', type: 'number' },
-      { name: 'availability.chat', label: 'Offers chat', type: 'boolean' },
-      { name: 'availability.audio', label: 'Offers audio', type: 'boolean' },
-      { name: 'availability.video', label: 'Offers video', type: 'boolean' },
+      { name: 'availability', label: 'Consultation modes', type: 'flags', options: ['chat', 'audio', 'video'], optionLabels: { audio: 'Call' }, wide: true, help: 'Choose one or more. A mode also needs a rate before customers can book it.' },
       { name: 'isOnline', label: 'Online now', type: 'boolean' },
       { name: 'featured', label: 'Featured on home page', type: 'boolean' },
       { name: 'status', label: 'Profile status', type: 'select', options: ['pending', 'approved', 'rejected', 'suspended'] },
@@ -418,14 +421,17 @@ export const RESOURCES: ResourceConfig[] = [
 
   // ───────── Access ─────────
   {
-    slug: 'staff', api: 'users', label: 'User Management', singular: 'Staff member', group: 'Access', icon: 'UserCog',
-    description: 'Admin and staff accounts with role assignments.', titleKey: 'name', canDelete: false,
-    columns: [{ key: 'name', label: 'Name', type: 'strong' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'lastLoginAt', label: 'Last login', type: 'datetime' }],
-    filters: [{ key: 'userType', label: 'Type', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer'] }, { key: 'status', label: 'Status', options: USER_STATUS }],
+    slug: 'staff', api: 'users', listApi: 'user-directory', label: 'User Management', singular: 'Staff member', group: 'Access', icon: 'UserCog',
+    description: 'All accounts and astrologers in one list. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', canDelete: false,
+    searchPlaceholder: 'Search name, email, mobile, astrologer…',
+    columns: [{ key: 'name', label: 'Name', type: 'strong' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' },
+      { key: 'astrologer.displayName', label: 'Astrologer profile' }, { key: 'astrologer.specializations', label: 'Specializations', type: 'tags' }, { key: 'astrologer.status', label: 'Profile status', type: 'status' },
+      { key: 'status', label: 'Account', type: 'status' }, { key: 'lastLoginAt', label: 'Last login', type: 'datetime' }],
+    filters: [{ key: 'userType', label: 'Type', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer', 'customer'], tabs: true }, { key: 'status', label: 'Account', options: [...USER_STATUS, 'no_account'] }],
     fields: [
       { name: 'name', label: 'Full name', type: 'text', required: true }, { name: 'email', label: 'Email', type: 'email', required: true },
       { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…' }, { name: 'userType', label: 'Account type', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true },
-      { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
+      { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, fixedWhen: { field: 'userType', equals: 'astrologer', code: 'ASTROLOGER' }, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
       { name: 'password', label: 'Password', type: 'password', help: 'At least 10 characters. Leave blank to keep the current password.' },
       { name: 'status', label: 'Status', type: 'select', options: USER_STATUS },
     ],

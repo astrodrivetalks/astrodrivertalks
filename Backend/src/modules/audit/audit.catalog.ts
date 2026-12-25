@@ -32,7 +32,7 @@ export const AUDIT_MODULES: AuditModule[] = [
 const BY_KEY = new Map(AUDIT_MODULES.map((m) => [m.key, m]));
 export const auditModule = (key: string) => BY_KEY.get(key);
 
-const ME: Record<string, string> = { wallet: 'APP_WALLET', transactions: 'APP_WALLET', consultations: 'APP_CONSULTATIONS', tickets: 'APP_SUPPORT' };
+const ME: Record<string, string> = { wallet: 'APP_WALLET', transactions: 'APP_WALLET', consultations: 'APP_CONSULTATIONS', 'astrologer-profiles': 'APP_CONSULTATIONS', tickets: 'APP_SUPPORT' };
 const METHOD: Record<string, Crud> = { POST: 'create', PATCH: 'update', PUT: 'update', DELETE: 'delete' };
 
 /** POST routes whose last segment says what they really do. */

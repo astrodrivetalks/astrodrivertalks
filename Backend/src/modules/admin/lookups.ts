@@ -13,6 +13,8 @@ interface Lookup {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   model: Model<any>;
   label: string;
+  /** Also returned as `code`, for forms that need to recognise a built-in row whatever its name is. */
+  code?: string;
   filter?: Record<string, unknown>;
   /** READ on any of these modules is enough. */
   modules: string[];
@@ -23,7 +25,7 @@ const LOOKUPS: Record<string, Lookup> = {
   astrologers: { model: AstrologerModel, label: 'displayName', modules: ['ASTROLOGERS', 'PAYOUTS'] },
   // Sign-in accounts that can be linked to an astrologer profile.
   'astrologer-accounts': { model: UserModel, label: 'name', filter: { userType: 'astrologer' }, modules: ['ASTROLOGERS'] },
-  roles: { model: RoleModel, label: 'name', modules: ['ROLES', 'USERS'] },
+  roles: { model: RoleModel, label: 'name', code: 'code', modules: ['ROLES', 'USERS'] },
 };
 
 export async function lookup(req: Request, name: string) {
@@ -31,6 +33,6 @@ export async function lookup(req: Request, name: string) {
   if (!l) throw AppError.notFound('Unknown list');
   const auth = req.auth!;
   if (auth.userType !== 'super_admin' && !l.modules.some((m) => auth.permissions.includes(`${m}.READ`))) throw AppError.forbidden();
-  const rows = await l.model.find({ ...l.filter, tenantId: req.tenant!.id }, { [l.label]: 1 }).sort({ [l.label]: 1 }).limit(500).lean<Record<string, unknown>[]>();
-  return rows.map((r) => ({ value: String(r._id), label: String(r[l.label] ?? r._id) }));
+  const rows = await l.model.find({ ...l.filter, tenantId: req.tenant!.id }, { [l.label]: 1, ...(l.code ? { [l.code]: 1 } : {}) }).sort({ [l.label]: 1 }).limit(500).lean<Record<string, unknown>[]>();
+  return rows.map((r) => ({ value: String(r._id), label: String(r[l.label] ?? r._id), ...(l.code ? { code: r[l.code] } : {}) }));
 }

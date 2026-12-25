@@ -9,6 +9,7 @@ import { resources } from './resources.js';
 import { dashboardStats } from './dashboard.service.js';
 import { lookup } from './lookups.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
+import { userDirectory } from '../users/user.directory.js';
 import { resetMfa } from '../auth/mfa.service.js';
 import { objectId } from '../../shared/utils/zod.js';
 import { auditSummary, periodFilter } from '../audit/audit.service.js';
@@ -37,6 +38,11 @@ adminRouter.post('/tickets/:id/messages', requirePermission('TICKETS.WRITE'), as
   if (!t) throw AppError.notFound('Ticket not found or thread is full');
   req.audit = { label: t.subject };
   res.status(201).json({ success: true, data: t });
+}));
+
+/** The User Management list: accounts and astrologers together. Editing uses /users and /astrologers. */
+adminRouter.get('/user-directory', requirePermission('USERS.READ'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await userDirectory(req) });
 }));
 
 /** Lost phone: the user sets up a new authenticator at their next sign-in. */

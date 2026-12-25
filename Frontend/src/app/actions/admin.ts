@@ -20,6 +20,7 @@ function setPath(obj: Record<string, unknown>, path: string, value: unknown) {
 
 function parseField(f: Field, fd: FormData): unknown {
   if (f.type === 'boolean') return fd.get(f.name) === 'on';
+  if (f.type === 'flags') return Object.fromEntries((f.options ?? []).map((o) => [o, fd.get(`${f.name}.${o}`) === 'on']));
   if (f.type === 'refs') return fd.getAll(f.name).map(String);
   const raw = String(fd.get(f.name) ?? '').trim();
   if (raw === '') return undefined;
@@ -38,7 +39,7 @@ export async function saveResource(slug: string, id: string | null, _prev: FormS
   const body: Record<string, unknown> = { ...(id ? {} : r.fixedQuery) };
   for (const f of r.fields) {
     if (id && f.createOnly) continue;
-    const v = parseField(f, fd);
+    const v = id && f.clearable && fd.get(f.name) === '' ? null : parseField(f, fd);
     if (v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) setPath(body, f.name, v);
   }
   try {

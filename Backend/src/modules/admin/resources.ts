@@ -112,11 +112,13 @@ export const resources: CrudResource[] = [
   // ───────── Business ─────────
   {
     name: 'astrologers', model: AstrologerModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'AST' }, superAdminFields: ['phone', 'email'],
+    populate: [{ path: 'userId', select: 'name userCode' }], // not the account's email or mobile: those need access to User Management
     searchFields: ['displayName', 'code', 'city', 'specializations', 'languages'], filterFields: ['status', 'kycStatus', 'isOnline', 'featured'],
     create: z.object({
       displayName: s.min(2), slug: s.toLowerCase().regex(/^[a-z0-9-]{3,60}$/, 'Lowercase letters, numbers and dashes'),
-      phone: opt(s.regex(/^\+[1-9]\d{7,14}$/, 'Use +countrycode format')), email: opt(z.email().toLowerCase()),
-      userId: opt(objectId), photoUrl: opt(s), headline: opt(s.max(140)), bio: opt(s.max(4000)),
+      // null clears the field
+      phone: opt(s.regex(/^\+[1-9]\d{7,14}$/, 'Use +countrycode format').nullable()), email: opt(z.email().toLowerCase().nullable()),
+      userId: opt(objectId.nullable()), photoUrl: opt(s), headline: opt(s.max(140)), bio: opt(s.max(4000)),
       gender: opt(z.enum(['male', 'female', 'other', 'undisclosed'])), experienceYears: opt(z.number().int().min(0).max(80)),
       languages: opt(tags), specializations: opt(tags), city: opt(s), countryCode: opt(s.length(2)),
       rates: opt(z.object({ chat: opt(money), audio: opt(money), video: opt(money) })), currency: opt(s.length(3)),

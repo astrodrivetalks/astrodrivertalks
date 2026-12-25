@@ -6,6 +6,7 @@ import { nextCode } from '../users/counter.model.js';
 import { RoleModel } from '../roles/role.model.js';
 import { OtpChallengeModel } from './otp.model.js';
 import type { ClientMeta } from './auth.service.js';
+import { linkAstrologerProfile } from './astrologer-link.js';
 import { completeSignIn } from './mfa.service.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { sendMail } from '../../shared/mail/mailer.js';
@@ -48,6 +49,7 @@ async function signInVerified(
       userType: 'customer',
       roleIds: customerRole ? [customerRole._id] : [],
     });
+    if (who.email) await linkAstrologerProfile(user, { wasVerified: true });
     return completeSignIn(user, meta, { isNew: true });
   }
   if (!OTP_USER_TYPES.includes(user.userType)) {
@@ -57,11 +59,13 @@ async function signInVerified(
     if (!user.mfaEnabledAt) throw new AppError(403, 'PASSWORD_REQUIRED', 'This is a staff account. Sign in with your password once to set up Google Authenticator. After that you can use Google too.');
   }
   if (user.status !== 'active') throw AppError.forbidden('Account is not active');
+  const wasVerified = user.isEmailVerified;
   if (who.mobile) user.isMobileVerified = true;
   if (who.email) user.isEmailVerified = true;
   if (who.firebaseUid && !user.firebaseUid) user.firebaseUid = who.firebaseUid;
   user.lastLoginAt = new Date();
   await user.save();
+  if (who.email) await linkAstrologerProfile(user, { wasVerified });
   return completeSignIn(user, meta, { isNew: false });
 }
 

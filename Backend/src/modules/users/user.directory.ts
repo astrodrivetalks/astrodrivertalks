@@ -1,0 +1,66 @@
+import type { Request } from 'express';
+import type { Types } from 'mongoose';
+import { z } from 'zod';
+import { escapeRegex } from '../../shared/utils/flatten.js';
+import { AstrologerModel } from '../catalog/catalog.models.js';
+import { USER_TYPES, UserModel } from './user.model.js';
+
+/** Shown as the status of an astrologer who has no sign-in account, and accepted as a status filter. */
+const NO_ACCOUNT = 'no_account';
+const blank = (v: unknown) => (v === '' ? undefined : v);
+const query = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  q: z.string().trim().max(100).optional(),
+  userType: z.preprocess(blank, z.enum(USER_TYPES).optional()),
+  status: z.preprocess(blank, z.enum(['active', 'pending', 'suspended', 'deleted', NO_ACCOUNT]).optional()),
+});
+
+interface Row { _id: Types.ObjectId; kind: 'account' | 'astrologer'; name: string; email?: string; userType: string; status: string; lastLoginAt?: Date }
+const PROFILE = { displayName: 1, specializations: 1, status: 1, userId: 1 }; // never the private phone or email
+
+/**
+ * The User Management list: every account, with its astrologer profile if it has one, plus one row for each astrologer
+ * without an account. Astrologer details need READ on Astrologers; without it the list has accounts only.
+ */
+export async function userDirectory(req: Request) {
+  const { page, limit, q, userType, status } = query.parse(req.query);
+  const tenantId = req.tenant!.id;
+  const auth = req.auth!;
+  const astrologers = auth.userType === 'super_admin' || auth.permissions.includes('ASTROLOGERS.READ');
+  const rx = q ? new RegExp(escapeRegex(q), 'i') : undefined;
+  const profileMatch = { tenantId, ...(rx ? { $or: ['displayName', 'code', 'city', 'specializations'].map((f) => ({ [f]: rx })) } : {}) };
+
+  const accountMatch: Record<string, unknown> = { tenantId, ...(userType ? { userType } : {}), ...(status ? { status } : {}) };
+  if (rx) {
+    const owners = astrologers ? await AstrologerModel.distinct('userId', profileMatch) : [];
+    accountMatch.$or = [...['name', 'email', 'mobile', 'userCode'].map((f) => ({ [f]: rx })), { _id: { $in: owners } }];
+  }
+  const withoutAccount = astrologers && (!userType || userType === 'astrologer') && (!status || status === NO_ACCOUNT);
+
+  const [result] = await UserModel.aggregate<{ items: Row[]; total: { n: number }[] }>([
+    { $match: accountMatch }, // status no_account matches no account, which leaves the astrologers below
+    { $project: { kind: { $literal: 'account' }, name: 1, email: 1, userType: 1, status: 1, lastLoginAt: 1, createdAt: 1 } },
+    ...(withoutAccount ? [{ $unionWith: {
+      coll: AstrologerModel.collection.name,
+      pipeline: [
+        { $match: profileMatch },
+        { $lookup: { from: UserModel.collection.name, localField: 'userId', foreignField: '_id', pipeline: [{ $project: { _id: 1 } }], as: 'account' } },
+        { $match: { account: { $size: 0 } } },
+        { $project: { kind: { $literal: 'astrologer' }, name: '$displayName', userType: { $literal: 'astrologer' }, status: { $literal: NO_ACCOUNT }, createdAt: 1 } },
+      ],
+    } }] : []),
+    { $sort: { createdAt: -1, _id: -1 } },
+    { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: 'n' }] } },
+  ]);
+  const rows = result?.items ?? [];
+
+  const ids = rows.map((r) => r._id);
+  const profiles = astrologers ? await AstrologerModel.find({ tenantId, $or: [{ userId: { $in: ids } }, { _id: { $in: ids } }] }, PROFILE).lean() : [];
+  const items = rows.map((r) => {
+    const own = profiles.filter((p) => String(r.kind === 'account' ? p.userId : p._id) === String(r._id));
+    if (!own.length) return r;
+    return { ...r, astrologer: { displayName: own.map((p) => p.displayName).join(', '), specializations: [...new Set(own.flatMap((p) => p.specializations))], status: own[0].status } };
+  });
+  return { items, total: result?.total[0]?.n ?? 0, page, limit };
+}
