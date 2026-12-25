@@ -1,6 +1,8 @@
 import type { Request } from 'express';
 import { AppError } from '../../shared/errors/AppError.js';
 import { AstrologerModel } from '../catalog/catalog.models.js';
+import { PayoutModel } from '../commerce/commerce.models.js';
+import { ConsultationModel } from '../consultations/consultation.model.js';
 import { UserModel } from '../users/user.model.js';
 
 type Data = Record<string, unknown>;
@@ -34,4 +36,12 @@ export async function syncProfileContact(data: Data, req: Request): Promise<Data
   }
   if (Object.keys(set).length || Object.keys(unset).length) await UserModel.updateOne({ _id: userId, tenantId }, { $set: set, $unset: unset });
   return data;
+}
+
+/** Customers' bookings and the payouts refer to the profile, so an astrologer with either can't be deleted. */
+export async function assertNoAstrologerHistory(id: string, req: Request) {
+  const own = { tenantId: req.tenant!.id, astrologerId: id };
+  if ((await ConsultationModel.exists(own)) || (await PayoutModel.exists(own))) {
+    throw AppError.conflict('This astrologer has sessions or payouts and can’t be deleted. Set the profile status to Suspended instead.');
+  }
 }

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, type Field, type ResourceConfig } from '@/lib/admin/resources';
-import { deleteResource, saveResource, saveUnlinkedAstrologer, type FormState } from '@/app/actions/admin';
+import { deleteQuestion, deleteResource, saveResource, saveUnlinkedAstrologer, type FormState } from '@/app/actions/admin';
 import { QueryView } from '@/components/session/query-view';
 import { toApiError } from '@/lib/api/browser';
 import { useApi } from '@/lib/api/use-api';
@@ -60,6 +60,10 @@ const otherValues = (record: Record<string, unknown>) => Object.fromEntries(
   [['email', 'astrologer.email'], ['mobile', 'astrologer.phone']].map(([f, p]) => [f, getPath(record, p)]).filter(([f, v]) => v && v !== record[f as string]),
 ) as Record<string, string>;
 
+/** A customer opened in User Management keeps their type unless it is changed, and may have signed up without an email. */
+const forCustomer = (fields?: Field[]) => fields?.map((f) => (
+  f.name === 'userType' ? { ...f, options: ['customer', ...f.options!] } : f.name === 'email' ? { ...f, required: false } : f));
+
 function GenericEditView({ slug, id }: { slug: string; id: string }) {
   const r = getResource(slug)!;
   const { user } = useSession();
@@ -77,7 +81,7 @@ function GenericEditView({ slug, id }: { slug: string; id: string }) {
   if (q.error?.status === 400) return notFound;
   return (
     <QueryView q={{ ...q, error: q.error ?? profile.error, data: record }} skeleton={<Skeleton className="h-[480px]" />} notFound={notFound}>
-      {(data) => <Edit r={r} fields={fields} id={id} record={data} editable={editable} deletable={deletable} refOptions={refOptions!} replied={!!replied} />}
+      {(data) => <Edit r={r} fields={slug === 'staff' && data.userType === 'customer' ? forCustomer(fields) : fields} id={id} record={data} editable={editable} deletable={deletable} refOptions={refOptions!} replied={!!replied} />}
     </QueryView>
   );
 }
@@ -105,14 +109,14 @@ function UnlinkedAstrologerView({ id }: { id: string }) {
   );
 }
 
-function DeleteCard({ r, id }: { r: ResourceConfig; id: string }) {
+function DeleteCard({ r, id, name }: { r: ResourceConfig; id: string; name: string }) {
   const [error, setError] = useState<string>();
   return (
     <Card className="p-6">
       <h2 className="mb-2 text-sm font-semibold text-ink-900">Delete {r.singular.toLowerCase()}</h2>
-      <p className="mb-4 text-sm text-ink-600">This permanently removes the record. It is recorded in the audit log.</p>
+      <p className="mb-4 text-sm text-ink-600">{r.api === 'users' ? 'This blocks sign-in and hides the account. It can be restored later.' : 'This permanently removes the record. It is recorded in the audit log.'}</p>
       {error && <div className="mb-3"><FormMessage error={error} /></div>}
-      <form action={async () => { setError(undefined); try { await deleteResource(r.slug, id); } catch (e) { setError(toApiError(e).message); } }}>
+      <form action={async () => { if (!window.confirm(deleteQuestion(r.api, name))) return; setError(undefined); try { await deleteResource(r.slug, id); } catch (e) { setError(toApiError(e).message); } }}>
         <Button variant="danger" size="sm" type="submit"><Trash2 size={16} /> Delete</Button>
       </form>
     </Card>
@@ -148,8 +152,8 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
         <div className="space-y-6">
           <Summary r={r} record={record} />
           {r.api === 'users' && !!record.mfaEnabledAt && user?.userType === 'super_admin' && <MfaReset userId={id} enabledAt={String(record.mfaEnabledAt)} />}
-          {deletable && !!r.fields && (
-            <DeleteCard r={r} id={id} />
+          {deletable && !!r.fields && !(r.api === 'users' && (record.status === 'deleted' || id === user?.id)) && (
+            <DeleteCard r={r} id={id} name={title} />
           )}
         </div>
       </div>

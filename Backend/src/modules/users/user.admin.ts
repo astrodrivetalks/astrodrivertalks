@@ -2,6 +2,10 @@ import argon2 from 'argon2';
 import type { Request } from 'express';
 import type { Types } from 'mongoose';
 import { AppError } from '../../shared/errors/AppError.js';
+import { clearAccessCache } from '../auth/access.service.js';
+import { AstrologerModel } from '../catalog/catalog.models.js';
+import { withTransaction } from '../commerce/wallet.service.js';
+import { ConsultationModel } from '../consultations/consultation.model.js';
 import { resolveRoles } from '../auth/auth.service.js';
 import { missingPermissions, upgradeLegacy } from '../roles/permission-catalog.js';
 import { RoleModel } from '../roles/role.model.js';
@@ -48,4 +52,24 @@ export async function beforeUpdateUser(data: Data, req: Request) {
   }
   await assertCanAssign(req, data.roleIds, target.roleIds.map(String));
   return withHash(data);
+}
+
+/**
+ * Deleting an account blocks sign-in and hides it from the lists. The record stays, because bookings and payments refer to
+ * it, so it can be restored by setting the status back. An astrologer's profile is suspended with it: nobody could answer.
+ */
+export async function removeUser(id: string, req: Request) {
+  const tenantId = req.tenant!.id;
+  if (id === req.auth!.userId) throw AppError.conflict("You can't delete your own account");
+  await beforeUpdateUser({ status: 'deleted' }, req); // the same limits as editing: not someone with more access
+  const profiles = (await AstrologerModel.find({ tenantId, userId: id }, { _id: 1 }).lean()).map((a) => a._id);
+  const open = await ConsultationModel.countDocuments({ tenantId, status: { $in: ['requested', 'confirmed', 'in_progress'] }, $or: [{ customerId: id }, { astrologerId: { $in: profiles } }] });
+  if (open) throw AppError.conflict(`This account has ${open} open booking${open === 1 ? '' : 's'}. Complete or cancel ${open === 1 ? 'it' : 'them'} first.`);
+  const before = await withTransaction(async (session) => {
+    const user = await UserModel.findOneAndUpdate({ _id: id, tenantId }, { $set: { status: 'deleted' } }, { session, projection: { name: 1, status: 1 } }).lean();
+    await AstrologerModel.updateMany({ _id: { $in: profiles } }, { $set: { status: 'suspended', isOnline: false } }, { session });
+    return user;
+  });
+  clearAccessCache();
+  return { before, after: { ...before, status: 'deleted' } };
 }

@@ -32,7 +32,7 @@ export async function userDirectory(req: Request) {
   const rx = q ? new RegExp(escapeRegex(q), 'i') : undefined;
   const profileMatch = { tenantId, ...(rx ? { $or: ['displayName', 'code', 'city', 'specializations'].map((f) => ({ [f]: rx })) } : {}) };
 
-  const accountMatch: Record<string, unknown> = { tenantId, ...(userType ? { userType } : {}), ...(status ? { status } : {}) };
+  const accountMatch: Record<string, unknown> = { tenantId, ...(userType ? { userType } : {}), status: status ?? { $ne: 'deleted' } };
   if (rx) {
     const owners = astrologers ? await AstrologerModel.distinct('userId', profileMatch) : [];
     accountMatch.$or = [...['name', 'email', 'mobile', 'userCode'].map((f) => accountSearch(req)(f, rx)), { _id: { $in: owners } }];

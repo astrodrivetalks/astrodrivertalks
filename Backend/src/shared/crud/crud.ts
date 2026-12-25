@@ -36,6 +36,10 @@ export interface CrudResource {
   beforeUpdate?: (data: Record<string, unknown>, req: Request) => Promise<Record<string, unknown>> | Record<string, unknown>;
   /** Throw to stop a delete (e.g. a role that is still assigned). */
   beforeDelete?: (id: string, req: Request) => Promise<void>;
+  /** Only records matching this can be deleted; for others the message says why. Checked in the delete itself. */
+  deletableWhen?: { filter: Record<string, unknown>; message: string };
+  /** Replaces the delete, for records that are hidden instead of removed. Returns what changed, for the audit log. */
+  remove?: (id: string, req: Request) => Promise<{ before: unknown; after: unknown }>;
   projection?: string;
   /**
    * Fields only a Super Admin may see or change. Mark them `select: false` in the model, so no other query returns them.
@@ -161,7 +165,14 @@ export function crudRouter(r: CrudResource) {
   if (r.allowDelete !== false) {
     router.delete('/:id', guard(r, 'DELETE'), asyncHandler(async (req, res) => {
       if (r.beforeDelete) await r.beforeDelete(String(req.params.id), req);
-      const doc = await r.model.findOneAndDelete({ _id: req.params.id, ...scopeFilter(req) });
+      if (r.remove) {
+        auditChange(req, await r.remove(String(req.params.id), req));
+        res.status(204).end();
+        return;
+      }
+      const own = { _id: req.params.id, ...scopeFilter(req) };
+      const doc = await r.model.findOneAndDelete({ $and: [own, r.deletableWhen?.filter ?? {}] });
+      if (!doc && r.deletableWhen && (await r.model.exists(own))) throw AppError.conflict(r.deletableWhen.message);
       if (!doc) throw AppError.notFound();
       auditChange(req, { before: doc.toJSON() });
       res.status(204).end();

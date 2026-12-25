@@ -42,19 +42,19 @@ const GROUPS: { app: RoleApp; group: string; rows: Row[] }[] = [
   { app: 'admin', group: 'Overview', rows: [['DASHBOARD', 'Dashboard', 'LayoutDashboard', READ_ONLY, 'Key numbers and items that need attention']] },
   {
     app: 'admin', group: 'Operations', rows: [
-      ['CONSULTATIONS', 'Consultations', 'MessagesSquare', NO_DELETE, 'Chat, audio and video sessions'],
+      ['CONSULTATIONS', 'Consultations', 'MessagesSquare', ALL, 'Chat, audio and video sessions'],
       ['ASTROLOGERS', 'Astrologers', 'Sparkles', ALL, 'Profiles, KYC, rates and availability'],
       ['REVIEWS', 'Reviews', 'Star', ALL, 'Customer ratings and moderation'],
-      ['TICKETS', 'Support tickets', 'LifeBuoy', NO_DELETE, 'Customer support conversations'],
+      ['TICKETS', 'Support tickets', 'LifeBuoy', ALL, 'Customer support conversations'],
     ],
   },
   {
     app: 'admin', group: 'Finance', rows: [
-      ['TRANSACTIONS', 'Transactions', 'ArrowLeftRight', ['SHOW', 'READ', 'WRITE'], 'Payments and their status'],
+      ['TRANSACTIONS', 'Transactions', 'ArrowLeftRight', ALL, 'Payments and their status'],
       ['WALLETS', 'Wallets', 'Wallet', READ_ONLY, 'Customer wallet balances'],
       ['WALLET_LEDGER', 'Wallet ledger', 'BookOpenText', READ_ONLY, 'Every credit and debit'],
-      ['REFUNDS', 'Refunds', 'Undo2', NO_DELETE, 'Refund requests and approvals'],
-      ['PAYOUTS', 'Astrologer payouts', 'Banknote', NO_DELETE, 'Settlements to astrologers'],
+      ['REFUNDS', 'Refunds', 'Undo2', ALL, 'Refund requests and approvals'],
+      ['PAYOUTS', 'Astrologer payouts', 'Banknote', ALL, 'Settlements to astrologers'],
       ['PAYMENT_PROVIDERS', 'Payment providers', 'CreditCard', ALL, 'Gateways and routing'],
       ['TAX_RULES', 'Tax rules', 'Receipt', ALL, 'GST / VAT rates by country'],
     ],
@@ -79,7 +79,7 @@ const GROUPS: { app: RoleApp; group: string; rows: Row[] }[] = [
   },
   {
     app: 'admin', group: 'Access', rows: [
-      ['USERS', 'User Management', 'UserCog', NO_DELETE, 'Customer, staff and admin accounts'],
+      ['USERS', 'User Management', 'UserCog', ALL, 'Customer, staff and admin accounts'],
       ['ROLES', 'Roles & permissions', 'ShieldCheck', ALL, 'Who can see and change what'],
       ['AUDIT_LOGS', 'Audit logs', 'History', READ_ONLY, 'Who changed what, and when'],
     ],

@@ -7,8 +7,8 @@ import { RoleModel } from '../roles/role.model.js';
 import { beforeCreateRole, beforeDeleteRole, beforeUpdateRole, roleCreateSchema, roleUpdateSchema } from '../roles/role.admin.js';
 import { UserModel, USER_TYPES } from '../users/user.model.js';
 import { accountSearch } from '../users/contact-privacy.js';
-import { syncProfileContact } from './astrologer-contact.js';
-import { beforeCreateUser, beforeUpdateUser } from '../users/user.admin.js';
+import { assertNoAstrologerHistory, syncProfileContact } from './astrologer-contact.js';
+import { beforeCreateUser, beforeUpdateUser, removeUser } from '../users/user.admin.js';
 import { clearAccessCache } from '../auth/access.service.js';
 import { CountryModel, CurrencyModel, LanguageModel, RegionModel } from '../geography/geography.models.js';
 import { FeatureFlagModel, SubscriptionPlanModel } from '../platform/platform.models.js';
@@ -88,7 +88,8 @@ export const resources: CrudResource[] = [
 
   // ───────── Access ─────────
   {
-    name: 'users', model: UserModel, scope: 'tenant', allowDelete: false, searchCondition: accountSearch,
+    name: 'users', model: UserModel, scope: 'tenant', searchCondition: accountSearch, remove: removeUser,
+    listFilter: () => ({ status: { $ne: 'deleted' } }), // unless the Deleted filter is chosen
     searchFields: ['name', 'email', 'mobile', 'userCode'], filterFields: ['userType', 'status'],
     create: z.object({
       name: s.min(2), email: opt(z.email().toLowerCase()), mobile: opt(s.regex(/^\+[1-9]\d{7,14}$/, 'Use +countrycode format')),
@@ -114,7 +115,7 @@ export const resources: CrudResource[] = [
   // ───────── Business ─────────
   {
     name: 'astrologers', model: AstrologerModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'AST' }, superAdminFields: ['phone', 'email'],
-    beforeCreate: syncProfileContact, beforeUpdate: syncProfileContact,
+    beforeCreate: syncProfileContact, beforeUpdate: syncProfileContact, beforeDelete: assertNoAstrologerHistory,
     populate: [{ path: 'userId', select: 'name userCode' }], // not the account's email or mobile: those need access to User Management
     searchFields: ['displayName', 'code', 'city', 'specializations', 'languages'], filterFields: ['status', 'kycStatus', 'isOnline', 'featured'],
     create: z.object({
@@ -139,7 +140,11 @@ export const resources: CrudResource[] = [
     }),
   },
   {
-    name: 'consultations', model: ConsultationModel, scope: 'tenant', allowCreate: false, allowDelete: false,
+    name: 'consultations', model: ConsultationModel, scope: 'tenant', allowCreate: false,
+    deletableWhen: {
+      filter: { status: { $in: ['cancelled', 'missed', 'refunded'] }, paymentStatus: { $in: ['unpaid', 'refunded'] } },
+      message: 'Only cancelled or missed bookings without a payment, or with it fully refunded, can be deleted.',
+    },
     searchFields: ['code', 'notes'], filterFields: ['status', 'type', 'mode', 'paymentStatus', 'astrologerId', 'customerId'],
     populate: [customerRef, astrologerRef],
     create: z.object({}),
@@ -158,7 +163,8 @@ export const resources: CrudResource[] = [
 
   // ───────── Finance ─────────
   {
-    name: 'transactions', model: TransactionModel, scope: 'tenant', allowCreate: false, allowDelete: false,
+    name: 'transactions', model: TransactionModel, scope: 'tenant', allowCreate: false,
+    deletableWhen: { filter: { status: { $in: ['failed', 'cancelled'] } }, message: 'Only failed or cancelled transactions can be deleted. The others are payment records.' },
     searchFields: ['code', 'providerRef', 'promoCode'], filterFields: ['status', 'type', 'provider', 'userId'], populate: [userRef, astrologerRef],
     create: z.object({}), update: z.object({ status: opt(z.enum(TRANSACTION_STATUSES)), failureReason: opt(s) }),
   },
@@ -171,7 +177,8 @@ export const resources: CrudResource[] = [
     searchFields: ['description', 'referenceId'], filterFields: ['direction', 'category', 'balanceType', 'userId'], populate: [userRef], create: z.object({}),
   },
   {
-    name: 'refunds', model: RefundModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'RFD' }, allowDelete: false,
+    name: 'refunds', model: RefundModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'RFD' },
+    deletableWhen: { filter: { status: { $in: ['requested', 'under_review', 'rejected'] } }, message: 'This refund was approved or paid, so its record must be kept.' },
     searchFields: ['code', 'notes'], filterFields: ['status', 'reason', 'destination'], populate: [userRef],
     create: z.object({
       userId: objectId, transactionId: opt(objectId), consultationId: opt(objectId), amountMinor: money.min(1),
@@ -192,7 +199,8 @@ export const resources: CrudResource[] = [
     },
   },
   {
-    name: 'payouts', model: PayoutModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'PAY' }, allowDelete: false,
+    name: 'payouts', model: PayoutModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'PAY' },
+    deletableWhen: { filter: { status: { $in: ['pending', 'on_hold'] } }, message: 'Only pending or on-hold payouts can be deleted. This one is a payment record.' },
     searchFields: ['code', 'reference'], filterFields: ['status', 'astrologerId'], populate: [astrologerRef],
     create: z.object({
       astrologerId: objectId, periodFrom: opt(isoDate), periodTo: opt(isoDate), grossMinor: money, commissionMinor: opt(money),
@@ -295,7 +303,7 @@ export const resources: CrudResource[] = [
 
   // ───────── Support ─────────
   {
-    name: 'tickets', model: SupportTicketModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'TKT' }, allowDelete: false,
+    name: 'tickets', model: SupportTicketModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'TKT' },
     searchFields: ['code', 'subject', 'customerName'], filterFields: ['status', 'priority', 'category'], populate: [userRef],
     create: z.object({
       subject: s.min(3), userId: opt(objectId), customerName: opt(s), category: opt(z.enum(['payment', 'refund', 'consultation', 'account', 'privacy', 'technical', 'other'])),

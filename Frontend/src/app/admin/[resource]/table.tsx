@@ -1,14 +1,20 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Pencil, Search, Trash2 } from 'lucide-react';
 import { getResource, type Filter, type ResourceConfig } from '@/lib/admin/resources';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
+import { toApiError } from '@/lib/api/browser';
+import { go } from '@/lib/nav';
+import { can, moduleKey } from '@/lib/permissions';
+import { deleteQuestion, removeRecord } from '@/app/actions/admin';
+import { useSession } from '@/components/session/session-provider';
 import type { Paged } from '@/lib/api/errors';
 import { Alert, Card, EmptyState, Skeleton, cx } from '@/components/ui';
-import { Cell } from '@/components/admin/cell';
+import { Cell, getPath } from '@/components/admin/cell';
 import { NewButton } from '@/components/admin/new-button';
 import { humanize } from '@/lib/format';
 
@@ -56,8 +62,39 @@ function FilterTabs({ f, slug, params }: { f: Filter; slug: string; params: SP }
   );
 }
 
+type Row = Record<string, unknown>;
+const iconButton = 'inline-flex rounded-full p-2 text-ink-600 hover:bg-fundo disabled:opacity-40';
+
+/** Edit (or View without permission to change) and Delete for one row, following the module's rules and the role. */
+function RowActions({ r, row, href, onDeleted, onError }: { r: ResourceConfig; row: Row; href?: string; onDeleted: (name: string) => void; onError: (message: string) => void }) {
+  const { user } = useSession();
+  const [busy, setBusy] = useState(false);
+  const key = moduleKey(r.api);
+  const name = String(getPath(row, r.titleKey) || row.code || r.singular);
+  // An astrologer without an account in User Management is a profile, so changing it needs that permission too.
+  const canEdit = !!r.fields && can(user, key, 'WRITE') && (row.kind !== 'astrologer' || can(user, 'ASTROLOGERS', 'WRITE'));
+  const target = row.kind === 'astrologer' ? 'astrologers' : r.slug; // that row is a profile, not an account
+  const canDelete = r.canDelete !== false && !!r.fields && can(user, row.kind === 'astrologer' ? 'ASTROLOGERS' : key, 'DELETE')
+    && !(r.slug === 'roles' && row.isSystem) && !(r.api === 'users' && (row.status === 'deleted' || row._id === user?.id));
+
+  async function remove() {
+    if (!window.confirm(deleteQuestion(row.kind === 'astrologer' ? 'astrologers' : r.api, name))) return;
+    setBusy(true);
+    try { await removeRecord(target, String(row._id)); onDeleted(name); }
+    catch (e) { onError(toApiError(e).message); setBusy(false); }
+  }
+  return (
+    <div className="flex justify-end gap-1">
+      {href && <Link href={href} className={cx(iconButton, 'hover:text-ink-900')} aria-label={`${canEdit ? 'Edit' : 'View'} ${name}`} title={canEdit ? 'Edit' : 'View'}>{canEdit ? <Pencil size={17} aria-hidden /> : <Eye size={17} aria-hidden />}</Link>}
+      {canDelete && <button type="button" onClick={remove} disabled={busy} className={cx(iconButton, 'hover:text-danger')} aria-label={`Delete ${name}`} title="Delete"><Trash2 size={17} aria-hidden /></button>}
+    </div>
+  );
+}
+
 function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page: number; data: Paged<Record<string, unknown>> }) {
   const pages = Math.max(1, Math.ceil(data.total / data.limit));
+  const [notice, setNotice] = useState<{ tone: 'success' | 'danger'; text: string }>();
+  useEffect(() => () => setNotice(undefined), []); // visited pages stay in memory: don't show an old message on return
   const link = (p: number) => {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => typeof v === 'string') as [string, string][]);
     q.set('page', String(p));
@@ -69,9 +106,15 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
   // User Management also lists astrologers without an account. They open the same form, by the id of their profile.
   const open = (row: Record<string, unknown>) => `/admin/${r.slug}/${row._id}${row.kind === 'astrologer' ? '?account=none' : ''}`;
 
+  const onDeleted = (name: string) => {
+    setNotice({ tone: 'success', text: `“${name}” deleted.` });
+    if (data.items.length === 1 && page > 1) go(link(page - 1), { replace: true }); // that was the last row of this page
+  };
+
   return (
     <>
-      {(params.saved || params.deleted) && (
+      {notice && <div className="mb-4"><Alert tone={notice.tone}>{notice.text}</Alert></div>}
+      {!notice && (params.saved || params.deleted) && (
         <div className="mb-4"><Alert tone="success">{params.saved ? `${r.singular} saved.` : `${r.singular} deleted.`}</Alert></div>
       )}
       <Card className="overflow-hidden">
@@ -106,7 +149,7 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
                   {r.columns.map((c) => (
                     <th key={c.key} scope="col" className={`px-4 py-3 text-xs font-semibold tracking-wide text-ink-600 uppercase ${c.align === 'right' ? 'text-right' : ''}`}>{c.label}</th>
                   ))}
-                  {canOpen && <th className="w-10"><span className="sr-only">Open</span></th>}
+                  {canOpen && <th scope="col" className="px-4 py-3 text-right text-xs font-semibold tracking-wide text-ink-600 uppercase">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -118,10 +161,8 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
                       </td>
                     ))}
                     {canOpen && (
-                      <td className="px-3 text-right">
-                        <Link href={open(row)} className="inline-flex rounded-full p-1.5 text-ink-400 group-hover:text-ink-900" aria-label={`Open ${r.singular}`}>
-                          <ChevronRight size={18} />
-                        </Link>
+                      <td className="px-3 py-1.5">
+                        <RowActions r={r} row={row} href={open(row)} onDeleted={onDeleted} onError={(text) => setNotice({ tone: 'danger', text })} />
                       </td>
                     )}
                   </tr>

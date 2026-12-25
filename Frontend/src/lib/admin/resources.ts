@@ -57,7 +57,7 @@ export const RESOURCES: ResourceConfig[] = [
   // ───────── Operations ─────────
   {
     slug: 'consultations', api: 'consultations', label: 'Consultations', singular: 'Consultation', group: 'Operations', icon: 'MessagesSquare',
-    description: 'Chat, audio and video sessions with their payment status.', titleKey: 'code', canCreate: false, canDelete: false, searchPlaceholder: 'Search by code',
+    description: 'Chat, audio and video sessions with their payment status.', titleKey: 'code', canCreate: false, searchPlaceholder: 'Search by code',
     columns: [
       { key: 'code', label: 'Code', type: 'mono' }, { key: 'customerId', label: 'Customer', type: 'ref', refLabel: 'name' },
       { key: 'astrologerId', label: 'Astrologer', type: 'ref', refLabel: 'displayName' }, { key: 'type', label: 'Type', type: 'status' },
@@ -78,7 +78,7 @@ export const RESOURCES: ResourceConfig[] = [
   },
   {
     slug: 'astrologers', api: 'astrologers', label: 'Astrologers', singular: 'Astrologer', group: 'Operations', icon: 'Sparkles',
-    description: 'Profiles, KYC verification, rates and availability.', titleKey: 'displayName', searchPlaceholder: 'Search name, city, skill…',
+    description: 'Profiles, KYC verification, rates and availability.', titleKey: 'displayName', canDelete: false, searchPlaceholder: 'Search name, city, skill…',
     columns: [
       { key: 'displayName', label: 'Astrologer', type: 'person' }, { key: 'specializations', label: 'Specializations', type: 'tags' },
       { key: 'rates.chat', label: 'Chat / min', type: 'money', align: 'right' }, { key: 'rating', label: 'Rating', type: 'rating' },
@@ -118,7 +118,7 @@ export const RESOURCES: ResourceConfig[] = [
   },
   {
     slug: 'customers', api: 'users', label: 'Customers', singular: 'Customer', group: 'Operations', icon: 'Users', fixedQuery: { userType: 'customer' },
-    description: 'Customer accounts and their status.', titleKey: 'name', canDelete: false, searchPlaceholder: 'Search name, email, mobile…',
+    description: 'Customer accounts and their status.', titleKey: 'name', searchPlaceholder: 'Search name, email, mobile…',
     columns: [
       { key: 'name', label: 'Name', type: 'strong' }, { key: 'userCode', label: 'Code', type: 'mono' }, { key: 'email', label: 'Email' },
       { key: 'mobile', label: 'Mobile' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Joined', type: 'date' },
@@ -141,7 +141,7 @@ export const RESOURCES: ResourceConfig[] = [
   },
   {
     slug: 'tickets', api: 'tickets', label: 'Support tickets', singular: 'Ticket', group: 'Operations', icon: 'LifeBuoy',
-    description: 'Customer complaints, payment issues and privacy requests.', titleKey: 'subject', canDelete: false,
+    description: 'Customer complaints, payment issues and privacy requests.', titleKey: 'subject',
     columns: [
       { key: 'code', label: 'Code', type: 'mono' }, { key: 'subject', label: 'Subject', type: 'strong' }, { key: 'customerName', label: 'Customer' },
       { key: 'category', label: 'Category', type: 'status' }, { key: 'priority', label: 'Priority', type: 'status' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Opened', type: 'datetime' },
@@ -162,7 +162,7 @@ export const RESOURCES: ResourceConfig[] = [
   // ───────── Finance ─────────
   {
     slug: 'transactions', api: 'transactions', label: 'Transactions', singular: 'Transaction', group: 'Finance', icon: 'ArrowLeftRight',
-    description: 'Every payment, wallet recharge, consultation charge and refund.', titleKey: 'code', canCreate: false, canDelete: false, searchPlaceholder: 'Search code or provider ref',
+    description: 'Every payment, wallet recharge, consultation charge and refund.', titleKey: 'code', canCreate: false, searchPlaceholder: 'Search code or provider ref',
     columns: [
       { key: 'code', label: 'Code', type: 'mono' }, { key: 'userId', label: 'Customer', type: 'ref', refLabel: 'name' }, { key: 'type', label: 'Type', type: 'status' },
       { key: 'provider', label: 'Provider' }, { key: 'netMinor', label: 'Amount', type: 'money', align: 'right' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Date', type: 'datetime' },
@@ -199,7 +199,7 @@ export const RESOURCES: ResourceConfig[] = [
     ],
   },
   {
-    slug: 'refunds', api: 'refunds', label: 'Refunds', singular: 'Refund', group: 'Finance', icon: 'Undo2', canDelete: false,
+    slug: 'refunds', api: 'refunds', label: 'Refunds', singular: 'Refund', group: 'Finance', icon: 'Undo2',
     description: 'Review and approve refund requests. Completing a wallet refund credits the customer.', titleKey: 'code',
     columns: [
       { key: 'code', label: 'Code', type: 'mono' }, { key: 'userId', label: 'Customer', type: 'ref', refLabel: 'name' }, { key: 'reason', label: 'Reason', type: 'status' },
@@ -216,7 +216,7 @@ export const RESOURCES: ResourceConfig[] = [
     ],
   },
   {
-    slug: 'payouts', api: 'payouts', label: 'Astrologer payouts', singular: 'Payout', group: 'Finance', icon: 'Banknote', canDelete: false,
+    slug: 'payouts', api: 'payouts', label: 'Astrologer payouts', singular: 'Payout', group: 'Finance', icon: 'Banknote',
     description: 'Astrologer earnings settlements after commission and tax.', titleKey: 'code',
     columns: [
       { key: 'code', label: 'Code', type: 'mono' }, { key: 'astrologerId', label: 'Astrologer', type: 'ref', refLabel: 'displayName' }, { key: 'periodFrom', label: 'From' }, { key: 'periodTo', label: 'To' },
@@ -428,7 +428,7 @@ export const RESOURCES: ResourceConfig[] = [
   // ───────── Access ─────────
   {
     slug: 'staff', api: 'users', listApi: 'user-directory', label: 'User Management', singular: 'Staff member', group: 'Access', icon: 'UserCog',
-    description: 'All accounts and astrologers in one list. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', canDelete: false,
+    description: 'All accounts and astrologers in one list. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', 
     searchPlaceholder: 'Search name, email, mobile, astrologer…',
     columns: [{ key: 'name', label: 'Name', type: 'strong' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' },
       { key: 'astrologer.displayName', label: 'Astrologer profile' }, { key: 'astrologer.specializations', label: 'Specializations', type: 'tags' }, { key: 'astrologer.status', label: 'Profile status', type: 'status' },

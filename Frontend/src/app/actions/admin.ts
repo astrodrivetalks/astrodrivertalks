@@ -67,11 +67,19 @@ export async function saveResource(slug: string, id: string | null, fields: Fiel
 export const saveUnlinkedAstrologer = async (profileId: string, fields: Field[], _prev: FormState, fd: FormData): Promise<FormState> =>
   submit('staff', `/admin/users/astrologer/${profileId}`, 'PATCH', toBody(fields, fd, true));
 
-export async function deleteResource(slug: string, id: string) {
-  const r = getResource(slug);
-  if (!r) return;
-  await apiFetch(`/admin/${r.api}/${id}`, { method: 'DELETE' });
+/** Accounts are hidden and can be restored; everything else is removed. */
+export const deleteQuestion = (api: string, name: string) => (api === 'users'
+  ? `Delete “${name}”? They can no longer sign in, and an astrologer is taken off the site. To restore the account later, choose the status filter Deleted and set it back to Active.`
+  : `Delete “${name}”? This can’t be undone.`);
+
+/** Deletes a record and refreshes the lists on screen, without leaving the page. */
+export async function removeRecord(slug: string, id: string) {
+  await apiFetch(`/admin/${getResource(slug)!.api}/${id}`, { method: 'DELETE' });
   invalidate();
+}
+
+export async function deleteResource(slug: string, id: string) {
+  await removeRecord(slug, id);
   go(`/admin/${slug}?deleted=1`);
 }
 
