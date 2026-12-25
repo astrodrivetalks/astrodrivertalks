@@ -10,12 +10,12 @@ import { ConsultationMessageModel } from './message.model.js';
 /**
  * Live sessions (chat, audio, video) between a customer and an astrologer.
  *
- * Both sides call sync() every few seconds while the session is open. It reports who is there, delivers new
- * messages, and starts the paid time once both are present, so nobody pays for waiting. The session completes when
- * the time is up or when the customer ends it. Polling is used because serverless hosts can't hold sockets open.
+ * While the session is open, sync() runs every few seconds for both sides: from the WebSocket (session.socket.ts), or
+ * from POST /sync for clients without one. It reports who is there, returns new messages, and starts the paid time once
+ * both are present, so nobody pays for waiting. The session completes when the time is up or when the customer ends it.
  */
 type Ctx = { tenantId: Types.ObjectId; userId: string };
-type Role = 'customer' | 'astrologer';
+export type Role = 'customer' | 'astrologer';
 
 const PRESENT_MS = 20_000; // without a sync for this long, a person counts as away
 const SEEN_WRITE_MS = 5_000;
@@ -34,7 +34,7 @@ async function load(ctx: Ctx, id: string) {
   if (!c || !role) throw AppError.notFound('Consultation not found');
   return { c: await completeIfOver(c), role };
 }
-type Consultation = NonNullable<Awaited<ReturnType<typeof findOne>>>;
+export type Consultation = NonNullable<Awaited<ReturnType<typeof findOne>>>;
 const findOne = (id: Types.ObjectId) => ConsultationModel.findById(id).lean();
 
 const present = (at?: Date | null) => !!at && Date.now() - at.getTime() < PRESENT_MS;
@@ -69,7 +69,7 @@ function assertOpen(c: Consultation) {
   if (from && from.getTime() > Date.now()) throw AppError.conflict('You can join from 10 minutes before the scheduled time');
 }
 
-function view(c: Consultation, role: Role) {
+export function view(c: Consultation, role: Role) {
   const running = c.status === 'in_progress' && !!c.endsAt;
   return {
     _id: String(c._id), code: c.code, type: c.type, status: c.status, role, durationMinutes: c.durationMinutes,
@@ -128,6 +128,9 @@ export async function sync(ctx: Ctx, id: string, since?: Date) {
   return { session: view(c, role), messages: await messages(c._id, since) };
 }
 
+export type StoredMessage = { _id: Types.ObjectId; senderRole: Role; body: string; createdAt: Date };
+export const publicMessage = (m: StoredMessage) => ({ _id: String(m._id), senderRole: m.senderRole, body: m.body, createdAt: m.createdAt });
+
 async function messages(consultationId: Types.ObjectId, since?: Date) {
   // Overlaps a little, so a message saved by a server with a slower clock isn't skipped. The page drops repeats by id.
   const filter = { consultationId, ...(since ? { createdAt: { $gt: new Date(since.getTime() - 10_000) } } : {}) };
@@ -139,11 +142,13 @@ export async function transcript(ctx: Ctx, id: string) {
   return messages((await load(ctx, id)).c._id);
 }
 
-export async function send(ctx: Ctx, id: string, body: string) {
+/** `messageId` comes from the client. Sending the same one again returns the saved message, so a retry never doubles it. */
+export async function send(ctx: Ctx, id: string, body: string, messageId?: string) {
   const { c, role } = await load(ctx, id);
+  const saved = messageId && (await ConsultationMessageModel.findOne({ _id: messageId, consultationId: c._id, senderId: ctx.userId }).lean());
+  if (saved) return publicMessage(saved);
   assertOpen(c);
-  const m = await ConsultationMessageModel.create({ tenantId: ctx.tenantId, consultationId: c._id, senderId: ctx.userId, senderRole: role, body });
-  return { _id: String(m._id), senderRole: role, body: m.body, createdAt: m.createdAt };
+  return publicMessage(await ConsultationMessageModel.create({ ...(messageId ? { _id: messageId } : {}), tenantId: ctx.tenantId, consultationId: c._id, senderId: ctx.userId, senderRole: role, body }));
 }
 
 /** Only the customer can end early, because they have paid for the full time. The astrologer can leave and rejoin. */

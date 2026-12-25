@@ -8,6 +8,7 @@ import { useSession } from '@/components/session/session-provider';
 import { AccountTitle } from '@/components/site/account-title';
 import { Alert, Avatar, Button, ButtonLink, Card, Skeleton, StatusBadge } from '@/components/ui';
 import { apiFetch, invalidate, toApiError } from '@/lib/api/browser';
+import { openSessionSocket } from '@/lib/api/session-socket';
 import { useApi } from '@/lib/api/use-api';
 import type { ChatMessage, SessionDetails, SessionState } from '@/lib/account/types';
 import { formatDate, formatDateTime, humanize } from '@/lib/format';
@@ -20,6 +21,7 @@ const Call = dynamic(() => import('./call').then((m) => m.Call), { ssr: false, l
 const SYNC_MS = 2_500;
 const OPEN = ['confirmed', 'in_progress'];
 const KIND = { chat: 'chat', audio: 'call', video: 'video call' } as const;
+const messageId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 type CallAccess = { url: string; token: string };
 
 export function SessionView({ id }: { id: string }) {
@@ -124,7 +126,7 @@ function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails;
   const [endsAt, setEndsAt] = useState<number>();
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string>();
-  const since = useRef<string | undefined>(undefined);
+  const socket = useRef<ReturnType<typeof openSessionSocket>>(undefined);
 
   const add = useCallback((rows: ChatMessage[]) => {
     if (!rows.length) return;
@@ -135,40 +137,58 @@ function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails;
     });
   }, []);
 
+  // Messages and state come over a WebSocket. While it can't connect (some networks block it), the page asks every few seconds.
   useEffect(() => {
     if (!connected) return;
     let alive = true;
     let running = false;
+    let since: string | undefined;
     let timer: ReturnType<typeof setTimeout>;
-    const sync = async () => {
-      if (running) return;
+    const show = (session: SessionState, rows: ChatMessage[]) => {
+      since = rows.at(-1)?.createdAt ?? since;
+      add(rows);
+      setState(session);
+      setEndsAt(session.remainingMs === undefined ? undefined : Date.now() + session.remainingMs);
+      setOffline(false);
+      setError(undefined);
+      if (!OPEN.includes(session.status)) onEnded(session);
+    };
+    const live = openSessionSocket(d._id, {
+      onState: show,
+      onMessage: (m) => add([m]),
+      onUp: (up) => { clearTimeout(timer); if (!up) void poll(); },
+    });
+    socket.current = live;
+    async function poll() {
+      if (running || !alive || live.isUp()) return;
       running = true;
       clearTimeout(timer);
       try {
-        const r = await apiFetch<{ session: SessionState; messages: ChatMessage[] }>(`/me/consultations/${d._id}/sync`, { method: 'POST', body: JSON.stringify({ since: since.current }) });
+        const r = await apiFetch<{ session: SessionState; messages: ChatMessage[] }>(`/me/consultations/${d._id}/sync`, { method: 'POST', body: JSON.stringify({ since }) });
         if (!alive) return;
-        since.current = r.messages.at(-1)?.createdAt ?? since.current;
-        add(r.messages);
-        setState(r.session);
-        setEndsAt(r.session.remainingMs === undefined ? undefined : Date.now() + r.session.remainingMs);
-        setOffline(false);
-        if (!OPEN.includes(r.session.status)) { onEnded(r.session); return; }
+        if (live.isUp()) add(r.messages); // the socket has newer state by now
+        else show(r.session, r.messages);
+        if (!OPEN.includes(r.session.status)) return;
       } catch (e) {
         if (!alive) return;
         const err = toApiError(e);
         if (err.status >= 500) setOffline(true); // temporary: keep trying
-        else { setError(err.message); if (err.status === 403 || err.status === 404) return; }
+        else { setError(err.message); if (err.status === 403 || err.status === 404) { live.close(); return; } }
       } finally { running = false; }
-      if (alive) timer = setTimeout(sync, SYNC_MS);
-    };
-    const onVisible = () => { if (document.visibilityState === 'visible') void sync(); };
-    void sync();
+      if (alive && !live.isUp()) timer = setTimeout(poll, SYNC_MS);
+    }
+    timer = setTimeout(poll, 3_000); // a socket that neither opens nor fails
+    const onVisible = () => { if (document.visibilityState === 'visible') void poll(); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
+    return () => { alive = false; clearTimeout(timer); live.close(); socket.current = undefined; document.removeEventListener('visibilitychange', onVisible); };
   }, [connected, d._id, add, onEnded]);
 
   async function send(body: string) {
-    add([await apiFetch<ChatMessage>(`/me/consultations/${d._id}/messages`, { method: 'POST', body: JSON.stringify({ body }) })]);
+    const id = messageId();
+    try { await socket.current!.send(id, body); return; }
+    catch (e) { if (toApiError(e).status < 500) throw e; }
+    // No socket, or it closed before confirming. The same id means the message is saved only once.
+    add([await apiFetch<ChatMessage>(`/me/consultations/${d._id}/messages`, { method: 'POST', body: JSON.stringify({ id, body }) })]);
   }
   async function end() {
     if (!window.confirm('End the session now? The remaining minutes are not refunded.')) return;

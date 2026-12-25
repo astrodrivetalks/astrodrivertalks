@@ -8,7 +8,7 @@ import { ApiError, type ApiFailure, type ApiSuccess } from './errors';
  * the mobile app, so it works when the site and the API are on different domains.
  */
 export const API_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
-const TENANT = process.env.NEXT_PUBLIC_TENANT_SLUG ?? 'astrodrivetalks';
+export const TENANT = process.env.NEXT_PUBLIC_TENANT_SLUG ?? 'astrodrivetalks';
 
 // ---- data invalidation: mutations call invalidate() and every useApi() refetches ----------
 let version = 0;
@@ -58,6 +58,15 @@ function refreshSession(): Promise<boolean> {
     return false;
   })().finally(() => { setTimeout(() => { refreshing = null; }, 0); });
   return refreshing;
+}
+
+const expiresSoon = (jwt: string) => {
+  try { return (JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { exp: number }).exp * 1000 < Date.now() + 30_000; } catch { return true; }
+};
+/** An access token for connections outside apiFetch. `renew` replaces a token that the server refused. */
+export async function getAccessToken(renew = false) {
+  if ((renew || !accessToken || expiresSoon(accessToken)) && storedRefresh()) await refreshSession();
+  return accessToken;
 }
 
 // Only data routes are retried after a refresh; /auth/me and /auth/logout are included so a page load or a

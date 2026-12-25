@@ -1,10 +1,27 @@
 import type { RequestHandler } from 'express';
+import type { Types } from 'mongoose';
 import { verifyAccessToken } from './token.service.js';
 import type { AuthContext } from '../../types.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { hasAdminAccess } from '../../shared/middleware/requireAdmin.js';
 import { liveAccess } from './access.service.js';
 import { ACCESS_COOKIE, isWebClient, readCookie } from './cookies.js';
+
+/** Checks an access token for a tenant and returns the account with its current access. Also used by the session socket. */
+export async function authorizeToken(tenantId: Types.ObjectId | undefined, token: string): Promise<AuthContext> {
+  const expired = new AppError(401, 'TOKEN_EXPIRED', 'Invalid or expired access token');
+  let auth: AuthContext;
+  try { auth = verifyAccessToken(token); } catch { throw expired; }
+  if (!tenantId || auth.tenantId !== String(tenantId)) throw AppError.forbidden('Token does not belong to this tenant');
+  const access = await liveAccess(tenantId, auth.userId);
+  if (!access) throw AppError.unauthorized('Account is not active');
+  // Given admin access after signing in without the authenticator: the refresh asks for a new sign-in.
+  if (!auth.mfa && hasAdminAccess(access)) throw expired;
+  return { ...auth, ...access };
+}
+
+/** True when the account has at least one of the codes (super_admin has all). */
+export const allows = (auth: AuthContext, ...codes: string[]) => auth.userType === 'super_admin' || codes.some((c) => auth.permissions.includes(c));
 
 /**
  * Requires a valid access token whose tenant claim matches the resolved request tenant. The token comes from
@@ -20,18 +37,8 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     if (token && !isWebClient(req)) return next(AppError.forbidden('Cookie sessions require the x-client: web header'));
   }
   if (!token) return next(AppError.unauthorized());
-  const expired = new AppError(401, 'TOKEN_EXPIRED', 'Invalid or expired access token');
-  let auth: AuthContext;
-  try { auth = verifyAccessToken(token); } catch { return next(expired); }
-  if (!req.tenant || auth.tenantId !== String(req.tenant.id)) {
-    return next(AppError.forbidden('Token does not belong to this tenant'));
-  }
   try {
-    const access = await liveAccess(req.tenant.id, auth.userId);
-    if (!access) return next(AppError.unauthorized('Account is not active'));
-    // Given admin access after signing in without the authenticator: the refresh asks for a new sign-in.
-    if (!auth.mfa && hasAdminAccess(access)) return next(expired);
-    req.auth = { ...auth, ...access };
+    req.auth = await authorizeToken(req.tenant?.id, token);
     next();
   } catch (err) {
     next(err);
@@ -44,6 +51,6 @@ export const requirePermission =
   (req, _res, next) => {
     const auth = req.auth;
     if (!auth) return next(AppError.unauthorized());
-    if (auth.userType === 'super_admin' || codes.some((c) => auth.permissions.includes(c))) return next();
+    if (allows(auth, ...codes)) return next();
     next(AppError.forbidden());
   };

@@ -2,6 +2,7 @@ import { env } from './config/environment.js';
 import { logger } from './config/logger.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { createApp } from './app.js';
+import { attachSessionSockets } from './modules/consultations/session.socket.js';
 import { syncPermissionCatalog } from './modules/roles/role.model.js';
 
 async function main() {
@@ -11,8 +12,11 @@ async function main() {
     logger.info(`API listening on http://localhost:${env.PORT}${env.API_PREFIX || '/'}`);
   });
 
+  const closeSockets = attachSessionSockets(server);
+
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'Shutting down');
+    closeSockets();
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

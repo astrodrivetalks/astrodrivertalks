@@ -31,8 +31,8 @@ sessionRouter.post('/:id/sync', write, asyncHandler(async (req, res) => {
   res.json({ success: true, data: await sessions.sync(ctx(req), id(req), since) });
 }));
 sessionRouter.post('/:id/messages', write, limiter(1, 120), asyncHandler(async (req, res) => {
-  const { body } = z.object({ body: z.string().trim().min(1).max(2000) }).parse(req.body);
-  res.status(201).json({ success: true, data: await sessions.send(ctx(req), id(req), body) });
+  const { id: messageId, body } = z.object({ id: objectId.optional(), body: z.string().trim().min(1).max(2000) }).parse(req.body);
+  res.status(201).json({ success: true, data: await sessions.send(ctx(req), id(req), body, messageId) });
 }));
 sessionRouter.post('/:id/end', write, asyncHandler(async (req, res) => {
   const { before, after, view } = await sessions.end(ctx(req), id(req));
