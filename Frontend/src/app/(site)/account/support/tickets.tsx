@@ -6,6 +6,7 @@ import { useApi } from '@/lib/api/use-api';
 import type { Ticket } from '@/lib/account/types';
 import { Alert, Card, EmptyState, Skeleton, StatusBadge, cx } from '@/components/ui';
 import { formatDateTime, humanize } from '@/lib/format';
+import { RequirePermission } from '@/components/session/require-permission';
 import { ReplyForm } from './support-forms';
 
 const TICKETS_SKELETON = <div className="space-y-3"><Skeleton className="h-20" /><Skeleton className="h-20" /></div>;
@@ -44,7 +45,7 @@ function Body({ tickets, created }: { tickets: Ticket[]; created?: string }) {
                       );
                     })}
                   </ol>
-                  {t.status !== 'closed' && <ReplyForm id={t._id} />}
+                  {t.status !== 'closed' && <RequirePermission module="APP_SUPPORT" action="WRITE" fallback={null}><ReplyForm id={t._id} /></RequirePermission>}
                 </div>
               </details>
             </li>

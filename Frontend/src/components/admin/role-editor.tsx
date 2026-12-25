@@ -159,7 +159,7 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
         {!readOnly && (
           <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface/95 p-4 shadow-lg backdrop-blur">
             <div className="min-w-0 flex-1">
-              {formik.submitCount > 0 && !formik.isValid ? <FormMessage error="Please fix the highlighted fields." /> : state.error ? <FormMessage error={state.error} /> : state.saved && !dirty ? <FormMessage ok="Saved. People with this role get the new access within 15 minutes, or when they sign in again." /> : (
+              {formik.submitCount > 0 && !formik.isValid ? <FormMessage error="Please fix the highlighted fields." /> : state.error ? <FormMessage error={state.error} /> : state.saved && !dirty ? <FormMessage ok="Saved. People with this role get the new access within a few seconds. Someone new to the admin panel has to sign in again." /> : (
                 <p className="text-sm text-ink-600">{dirty ? 'You have unsaved changes.' : 'No changes.'}</p>
               )}
             </div>

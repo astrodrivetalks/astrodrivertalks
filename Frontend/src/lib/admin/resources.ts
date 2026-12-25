@@ -10,10 +10,9 @@ export interface Field {
   help?: string;
   placeholder?: string;
   createOnly?: boolean;
+  superAdminOnly?: boolean; // the API also hides the value from everyone else
   wide?: boolean;
-  refApi?: string; // for ref/refs: admin API to load options from
-  refLabel?: string;
-  refQuery?: string;
+  lookup?: 'customers' | 'astrologers' | 'astrologer-accounts' | 'roles'; // for ref/refs: /admin/lookups list to load options from
 }
 export type ColumnType = 'text' | 'strong' | 'money' | 'status' | 'date' | 'datetime' | 'boolean' | 'tags' | 'rating' | 'ref' | 'mono' | 'percent' | 'number' | 'person';
 export interface Column { key: string; label: string; type?: ColumnType; refLabel?: string; align?: 'right' }
@@ -83,6 +82,9 @@ export const RESOURCES: ResourceConfig[] = [
     fields: [
       { name: 'displayName', label: 'Display name', type: 'text', required: true },
       { name: 'slug', label: 'Profile URL slug', type: 'text', required: true, help: 'Lowercase, e.g. ravi-kumar' },
+      { name: 'phone', label: 'Phone number (private)', type: 'text', placeholder: '+919876543210', superAdminOnly: true, help: 'Only Super Admins can see this.' },
+      { name: 'email', label: 'Email (private)', type: 'email', superAdminOnly: true, help: 'Only Super Admins can see this.' },
+      { name: 'userId', label: 'Sign-in account', type: 'ref', lookup: 'astrologer-accounts', wide: true, help: 'The account this astrologer signs in with to answer chats and calls. Create it in User Management with the type Astrologer.' },
       { name: 'headline', label: 'Headline', type: 'text', wide: true },
       { name: 'bio', label: 'Biography', type: 'textarea', wide: true },
       { name: 'gender', label: 'Gender', type: 'select', options: ['male', 'female', 'other', 'undisclosed'] },
@@ -196,7 +198,7 @@ export const RESOURCES: ResourceConfig[] = [
     ],
     filters: [{ key: 'status', label: 'Status', options: ['requested', 'under_review', 'approved', 'rejected', 'processing', 'completed', 'failed'] }],
     fields: [
-      { name: 'userId', label: 'Customer', type: 'ref', refApi: 'users', refLabel: 'name', refQuery: 'userType=customer', required: true, createOnly: true },
+      { name: 'userId', label: 'Customer', type: 'ref', lookup: 'customers', required: true, createOnly: true },
       { name: 'amountMinor', label: 'Amount (₹)', type: 'money', required: true, createOnly: true },
       { name: 'reason', label: 'Reason', type: 'select', createOnly: true, options: ['astrologer_unavailable', 'astrologer_no_show', 'technical_failure', 'duplicate_payment', 'incorrect_charge', 'service_not_delivered', 'complaint_upheld', 'other'] },
       { name: 'destination', label: 'Refund to', type: 'select', options: ['wallet', 'original_method'], createOnly: true },
@@ -213,7 +215,7 @@ export const RESOURCES: ResourceConfig[] = [
     ],
     filters: [{ key: 'status', label: 'Status', options: ['pending', 'approved', 'processing', 'paid', 'failed', 'on_hold'] }],
     fields: [
-      { name: 'astrologerId', label: 'Astrologer', type: 'ref', refApi: 'astrologers', refLabel: 'displayName', required: true, createOnly: true },
+      { name: 'astrologerId', label: 'Astrologer', type: 'ref', lookup: 'astrologers', required: true, createOnly: true },
       { name: 'periodFrom', label: 'Period from', type: 'date' }, { name: 'periodTo', label: 'Period to', type: 'date' },
       { name: 'grossMinor', label: 'Gross earnings (₹)', type: 'money', required: true, createOnly: true },
       { name: 'commissionMinor', label: 'Platform commission (₹)', type: 'money', createOnly: true },
@@ -423,7 +425,7 @@ export const RESOURCES: ResourceConfig[] = [
     fields: [
       { name: 'name', label: 'Full name', type: 'text', required: true }, { name: 'email', label: 'Email', type: 'email', required: true },
       { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…' }, { name: 'userType', label: 'Account type', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true },
-      { name: 'roleIds', label: 'Roles', type: 'refs', refApi: 'roles', refLabel: 'name', wide: true, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
+      { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
       { name: 'password', label: 'Password', type: 'password', help: 'At least 10 characters. Leave blank to keep the current password.' },
       { name: 'status', label: 'Status', type: 'select', options: USER_STATUS },
     ],

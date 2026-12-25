@@ -34,6 +34,10 @@ const schema = z.object({
   OTP_HASH_SECRET: z.string().min(32).optional(),
   /** Encrypts authenticator secrets. Falls back to JWT_ACCESS_SECRET; changing whichever is used stops existing authenticators working. */
   MFA_ENCRYPTION_KEY: z.string().min(32).optional(),
+  // Audio and video calls (LiveKit Cloud or self-hosted). Chat works without these.
+  LIVEKIT_URL: z.string().trim().optional().transform((v) => v || undefined).pipe(z.string().regex(/^wss?:\/\//, 'Must start with wss://').optional()),
+  LIVEKIT_API_KEY: z.string().trim().optional().transform((v) => v || undefined),
+  LIVEKIT_API_SECRET: z.string().trim().optional().transform((v) => v || undefined),
   OTP_TTL_MINUTES: z.coerce.number().int().min(2).max(30).default(10),
   /** Development only: return email OTP codes in the API response so they can be tested without SMTP. */
   OTP_DEV_ECHO: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),

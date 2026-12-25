@@ -15,7 +15,9 @@ import { formatMoney } from '@/lib/format';
 type Mode = 'chat' | 'audio' | 'video';
 interface Props {
   astrologer: { id: string; isOnline: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
-  walletMinor: number;
+  /** Missing when the role can't see the wallet; the API still checks the balance. */
+  walletMinor?: number;
+  canAddProfile: boolean;
   profiles: { id: string; name: string; isDefault: boolean }[];
   minScheduleAt: string;
 }
@@ -23,7 +25,7 @@ const ICON = { chat: MessageCircle, audio: Phone, video: Video };
 const LABEL = { chat: 'Chat', audio: 'Call', video: 'Video' };
 const DURATIONS = [5, 10, 15, 20, 30, 45, 60];
 
-export function BookingForm({ astrologer: a, walletMinor, profiles, minScheduleAt }: Props) {
+export function BookingForm({ astrologer: a, walletMinor, canAddProfile, profiles, minScheduleAt }: Props) {
   const modes = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0);
   const key = useRef<string | null>(null);
   const { formik, state } = useActionFormik<{ astrologerId: string; type: Mode; mode: 'instant' | 'scheduled'; scheduledAt: string; durationMinutes: number; birthProfileId: string; notes: string }, FormState>({
@@ -37,7 +39,8 @@ export function BookingForm({ astrologer: a, walletMinor, profiles, minScheduleA
   });
   const { type, mode: when, durationMinutes: duration } = formik.values;
   const total = a.rates[type] * duration;
-  const short = total > walletMinor;
+  const missing = walletMinor === undefined ? 0 : Math.max(0, total - walletMinor);
+  const short = missing > 0;
 
   if (!modes.length) return <p className="text-sm text-ink-600">This astrologer is not taking bookings right now.</p>;
 
@@ -84,7 +87,7 @@ export function BookingForm({ astrologer: a, walletMinor, profiles, minScheduleA
             <option value="">Don&apos;t share</option>
             {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </SelectField>
-        ) : (
+        ) : canAddProfile && (
           <p className="text-xs text-ink-600"><Link href="/account/profiles/new" className="font-semibold text-ink-900 underline">Add a birth profile</Link> so the astrologer can read your chart.</p>
         )}
 
@@ -92,13 +95,13 @@ export function BookingForm({ astrologer: a, walletMinor, profiles, minScheduleA
 
         <div className="rounded-2xl bg-fundo p-4 text-sm">
           <div className="flex justify-between text-ink-600"><span>{formatMoney(a.rates[type])} × {duration} min</span><span className="font-ui font-semibold text-ink-900 tabular">{formatMoney(total)}</span></div>
-          <div className="mt-1.5 flex justify-between text-ink-600"><span>Wallet balance</span><span className={cx('font-ui font-semibold tabular', short ? 'text-danger' : 'text-ink-900')}>{formatMoney(walletMinor)}</span></div>
+          {walletMinor !== undefined && <div className="mt-1.5 flex justify-between text-ink-600"><span>Wallet balance</span><span className={cx('font-ui font-semibold tabular', short ? 'text-danger' : 'text-ink-900')}>{formatMoney(walletMinor)}</span></div>}
         </div>
 
         <FormMessage error={state.error} />
         {short ? (
           <Link href="/account/wallet" className="flex h-11 w-full items-center justify-center rounded-full bg-ink-900 text-sm font-semibold text-white hover:bg-ink-800">
-            Recharge {formatMoney(total - walletMinor)} more
+            Recharge {formatMoney(missing)} more
           </Link>
         ) : (
           <Button type="submit" disabled={formik.isSubmitting} className="w-full">{formik.isSubmitting ? 'Booking…' : `Pay ${formatMoney(total)} and book`}</Button>

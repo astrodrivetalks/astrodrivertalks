@@ -7,6 +7,7 @@ import type { Field } from '@/lib/admin/resources';
 import type { FormState } from '@/app/actions/admin';
 import { useActionFormik } from '@/lib/forms/formik';
 import { yup } from '@/lib/forms/schemas';
+import { useSession } from '@/components/session/session-provider';
 import { useFieldError } from '@/components/ui/formik-fields';
 import { Button, cx } from '@/components/ui';
 import { humanize } from '@/lib/format';
@@ -85,7 +86,7 @@ function buildSchema(fields: Field[], isEdit: boolean) {
 }
 
 export function ResourceForm({
-  fields, values, action, cancelHref, isEdit, refOptions,
+  fields, values, action, cancelHref, isEdit, refOptions, readOnly = false,
 }: {
   fields: Field[];
   values?: Record<string, unknown>;
@@ -93,8 +94,11 @@ export function ResourceForm({
   cancelHref: string;
   isEdit: boolean;
   refOptions: Record<string, Option[]>;
+  /** Shows the record without letting it be changed (Read without Write). */
+  readOnly?: boolean;
 }) {
-  const visible = useMemo(() => fields.filter((f) => !(isEdit && f.createOnly)), [fields, isEdit]);
+  const isSuper = useSession().user?.userType === 'super_admin';
+  const visible = useMemo(() => fields.filter((f) => (!f.superAdminOnly || isSuper) && !(isEdit && f.createOnly) && !(readOnly && f.type === 'password')), [fields, isEdit, readOnly, isSuper]);
   const initialValues = useMemo(() => visible.reduce<Record<string, unknown>>((acc, f) => setIn(acc, f.name, toInputValue(f, get(values, f.name))), {}), [visible, values]);
   const validationSchema = useMemo(() => buildSchema(visible, isEdit), [visible, isEdit]);
   const { formik, state } = useActionFormik<Record<string, unknown>, FormState>({ initialValues, validationSchema, action });
@@ -108,13 +112,14 @@ export function ResourceForm({
         {formik.submitCount > 0 && !formik.isValid && (
           <p role="alert" className="rounded-2xl border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">Please fix the highlighted fields.</p>
         )}
-        <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+        {readOnly && <p className="text-sm text-ink-600">View only. Your role can’t change this record.</p>}
+        <fieldset disabled={readOnly} className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
           {visible.map((f) => <AdminField key={f.name} f={f} isEdit={isEdit} options={refOptions[f.name] ?? []} serverError={serverError(f.name)} />)}
-        </div>
-        <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
+        </fieldset>
+        {!readOnly && <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
           <Link href={cancelHref} className="rounded-full px-5 py-2.5 text-sm font-semibold text-ink-800 hover:bg-fundo">Cancel</Link>
           <Button type="submit" disabled={formik.isSubmitting}>{formik.isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create'}</Button>
-        </div>
+        </div>}
       </Form>
     </FormikProvider>
   );

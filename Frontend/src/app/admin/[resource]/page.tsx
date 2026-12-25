@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getResource } from '@/lib/admin/resources';
 import { Card, Skeleton } from '@/components/ui';
+import { RequirePermission } from '@/components/session/require-permission';
+import { moduleKey } from '@/lib/permissions';
 import { NewButton } from '@/components/admin/new-button';
 import { PageHeader } from '@/components/admin/page-header';
 import { AuditView } from '@/components/admin/audit-view';
@@ -20,7 +22,9 @@ async function Page({ params }: { params: Promise<{ resource: string }> }) {
         actions={<NewButton slug={r.slug} />}
       />
       <Suspense fallback={<Card className="p-4"><Skeleton className="mb-3 h-10" />{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="mb-2 h-12" />)}</Card>}>
-        {r.slug === 'audit-logs' ? <AuditView /> : <ResourceTable slug={r.slug} />}
+        <RequirePermission module={moduleKey(r.api)}>
+          {r.slug === 'audit-logs' ? <AuditView /> : <ResourceTable slug={r.slug} />}
+        </RequirePermission>
       </Suspense>
     </>
   );

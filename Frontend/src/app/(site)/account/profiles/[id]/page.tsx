@@ -3,12 +3,13 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { Skeleton } from '@/components/ui';
+import { RequirePermission } from '@/components/session/require-permission';
 import { Edit } from './edit';
 
 export const metadata: Metadata = { title: 'Edit birth profile' };
 
 async function EditFor({ params }: { params: Promise<{ id: string }> }) {
-  return <Edit id={(await params).id} />;
+  return <RequirePermission module="APP_BIRTH_PROFILES"><Edit id={(await params).id} /></RequirePermission>;
 }
 
 // Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.

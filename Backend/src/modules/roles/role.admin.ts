@@ -4,7 +4,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { code } from '../../shared/utils/zod.js';
 import { UserModel } from '../users/user.model.js';
 import { RoleModel } from './role.model.js';
-import { normalizePermissions, ROLE_APPS, type RoleApp } from './permission-catalog.js';
+import { missingPermissions, normalizePermissions, ROLE_APPS, type RoleApp } from './permission-catalog.js';
 
 const s = z.string().trim();
 const permissionCodes = z.array(s.max(64)).max(500);
@@ -20,8 +20,7 @@ const isSuper = (req: Request) => req.auth!.userType === 'super_admin';
 /** A non-Super-Admin can only grant permissions they hold themselves, so nobody can raise their own access. */
 function assertCanGrant(req: Request, next: string[], prev: string[] = []) {
   if (isSuper(req)) return;
-  const held = new Set(req.auth!.permissions);
-  const extra = next.filter((c) => !prev.includes(c) && !held.has(c));
+  const extra = missingPermissions([...req.auth!.permissions, ...prev], next);
   if (extra.length) throw AppError.forbidden(`You can only grant permissions you have yourself. Not allowed: ${extra.slice(0, 5).join(', ')}${extra.length > 5 ? ' …' : ''}`);
 }
 

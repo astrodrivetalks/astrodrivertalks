@@ -9,7 +9,8 @@ import { Avatar } from '@/components/ui';
 import { Sidebar } from './sidebar';
 import { can } from '@/lib/permissions';
 
-interface Counts { astrologers: { kycPending: number; online: number }; refunds: { pendingCount: number }; support: { openTickets: number } }
+/** Sections of modules the role can't read are missing. */
+interface Counts { astrologers?: { kycPending: number; online: number }; refunds?: { pendingCount: number }; support?: { openTickets: number } }
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   return <RequireUser allow={hasAdminAccess} fallback={<AdminShellSkeleton />}>{(user) => <Shell user={user}>{children}</Shell>}</RequireUser>;
@@ -18,14 +19,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
   const { signOut } = useSession();
   const stats = useApi<Counts>(can(user, 'DASHBOARD', 'READ') ? '/admin/dashboard' : null).data;
-  const alerts = (stats?.astrologers.kycPending ?? 0) + (stats?.refunds.pendingCount ?? 0) + (stats?.support.openTickets ?? 0);
+  const alerts = (stats?.astrologers?.kycPending ?? 0) + (stats?.refunds?.pendingCount ?? 0) + (stats?.support?.openTickets ?? 0);
 
   return (
     <div className="flex min-h-screen bg-fundo font-ui">
       <Sidebar user={user} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-16 items-center justify-end gap-5 border-b border-line bg-primary-50/90 px-8 backdrop-blur">
-          {stats && (
+          {stats?.astrologers && (
             <div className="mr-auto flex items-center gap-2 text-sm text-ink-600">
               <span className="h-2 w-2 rounded-full bg-success" aria-hidden />
               <span><b className="text-ink-900 tabular">{stats.astrologers.online}</b> astrologers online</span>

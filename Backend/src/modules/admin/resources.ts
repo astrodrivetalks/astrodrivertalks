@@ -1,4 +1,3 @@
-import argon2 from 'argon2';
 import { z } from 'zod';
 import type { CrudResource } from '../../shared/crud/crud.js';
 import { AppError } from '../../shared/errors/AppError.js';
@@ -7,7 +6,8 @@ import { TenantModel } from '../tenants/tenant.model.js';
 import { RoleModel } from '../roles/role.model.js';
 import { beforeCreateRole, beforeDeleteRole, beforeUpdateRole, roleCreateSchema, roleUpdateSchema } from '../roles/role.admin.js';
 import { UserModel, USER_TYPES } from '../users/user.model.js';
-import { nextCode } from '../users/counter.model.js';
+import { beforeCreateUser, beforeUpdateUser } from '../users/user.admin.js';
+import { clearAccessCache } from '../auth/access.service.js';
 import { CountryModel, CurrencyModel, LanguageModel, RegionModel } from '../geography/geography.models.js';
 import { FeatureFlagModel, SubscriptionPlanModel } from '../platform/platform.models.js';
 import { AstrologerModel, AstrologyServiceModel, ReviewModel } from '../catalog/catalog.models.js';
@@ -93,26 +93,14 @@ export const resources: CrudResource[] = [
       password: opt(s.min(10, 'At least 10 characters')), userType: opt(z.enum(USER_TYPES)), roleIds: opt(z.array(objectId)),
       status: opt(z.enum(['active', 'pending', 'suspended', 'deleted'])),
     }),
-    beforeCreate: async (data, req) => {
-      if (data.userType === 'super_admin' && req.auth!.userType !== 'super_admin') throw AppError.forbidden('Only a Super Admin can create Super Admins');
-      const { password, ...rest } = data as Record<string, unknown> & { password?: string };
-      return {
-        ...rest,
-        userCode: await nextCode(req.tenant!.id, 'user', 'USR'),
-        authProvider: rest.email ? 'email' : 'mobile',
-        ...(password ? { passwordHash: await argon2.hash(password, { type: argon2.argon2id }) } : {}),
-      };
-    },
-    beforeUpdate: async (data, req) => {
-      if (data.userType === 'super_admin' && req.auth!.userType !== 'super_admin') throw AppError.forbidden('Only a Super Admin can grant Super Admin');
-      const { password, ...rest } = data as Record<string, unknown> & { password?: string };
-      return password ? { ...rest, passwordHash: await argon2.hash(password, { type: argon2.argon2id }) } : rest;
-    },
+    beforeCreate: beforeCreateUser, beforeUpdate: beforeUpdateUser,
+    afterUpdate: async () => clearAccessCache(),
   },
   {
     name: 'roles', model: RoleModel, scope: 'tenant', searchFields: ['name', 'code'], filterFields: ['app', 'isSystem'], defaultSort: { isSystem: -1, name: 1 },
     create: roleCreateSchema, update: roleUpdateSchema,
     beforeCreate: beforeCreateRole, beforeUpdate: beforeUpdateRole, beforeDelete: beforeDeleteRole,
+    afterUpdate: async () => clearAccessCache(),
   },
   {
     name: 'audit-logs', model: AuditLogModel, scope: 'tenant', readOnly: true,
@@ -123,10 +111,11 @@ export const resources: CrudResource[] = [
 
   // ───────── Business ─────────
   {
-    name: 'astrologers', model: AstrologerModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'AST' },
+    name: 'astrologers', model: AstrologerModel, scope: 'tenant', autoCode: { field: 'code', prefix: 'AST' }, superAdminFields: ['phone', 'email'],
     searchFields: ['displayName', 'code', 'city', 'specializations', 'languages'], filterFields: ['status', 'kycStatus', 'isOnline', 'featured'],
     create: z.object({
       displayName: s.min(2), slug: s.toLowerCase().regex(/^[a-z0-9-]{3,60}$/, 'Lowercase letters, numbers and dashes'),
+      phone: opt(s.regex(/^\+[1-9]\d{7,14}$/, 'Use +countrycode format')), email: opt(z.email().toLowerCase()),
       userId: opt(objectId), photoUrl: opt(s), headline: opt(s.max(140)), bio: opt(s.max(4000)),
       gender: opt(z.enum(['male', 'female', 'other', 'undisclosed'])), experienceYears: opt(z.number().int().min(0).max(80)),
       languages: opt(tags), specializations: opt(tags), city: opt(s), countryCode: opt(s.length(2)),

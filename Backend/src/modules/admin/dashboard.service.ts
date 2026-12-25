@@ -13,7 +13,8 @@ const countBy = async (model: typeof ConsultationModel | typeof AstrologerModel,
   return Object.fromEntries(rows.map((r) => [r._id, { count: r.n, amountMinor: r.sum ?? 0 }]));
 };
 
-export async function dashboardStats(tenantId: Types.ObjectId) {
+/** Each section belongs to a module and is left out when `canRead` says the role can't read that module. */
+export async function dashboardStats(tenantId: Types.ObjectId, canRead: (module: string) => boolean) {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const since14 = new Date(now.getTime() - 13 * 86_400_000);
@@ -57,14 +58,11 @@ export async function dashboardStats(tenantId: Types.ObjectId) {
 
   return {
     currency: 'INR',
-    customers: { total: customers, newThisMonth: newCustomers },
-    astrologers: { byStatus: astrologersByStatus, kycPending, online: onlineAstrologers },
-    consultations: { byStatus: consultationsByStatus },
-    revenue,
-    refunds: { pendingCount: pendingRefunds[0]?.n ?? 0, pendingAmountMinor: pendingRefunds[0]?.sum ?? 0 },
-    support: { openTickets },
-    recentTransactions,
-    topAstrologers,
-    daily: days,
+    ...(canRead('USERS') && { customers: { total: customers, newThisMonth: newCustomers } }),
+    ...(canRead('ASTROLOGERS') && { astrologers: { byStatus: astrologersByStatus, kycPending, online: onlineAstrologers }, topAstrologers }),
+    ...(canRead('CONSULTATIONS') && { consultations: { byStatus: consultationsByStatus }, daily: days }),
+    ...(canRead('TRANSACTIONS') && { revenue, recentTransactions }),
+    ...(canRead('REFUNDS') && { refunds: { pendingCount: pendingRefunds[0]?.n ?? 0, pendingAmountMinor: pendingRefunds[0]?.sum ?? 0 } }),
+    ...(canRead('TICKETS') && { support: { openTickets } }),
   };
 }

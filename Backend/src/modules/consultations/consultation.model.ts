@@ -14,6 +14,10 @@ const consultationSchema = new Schema(
     scheduledAt: Date,
     startedAt: Date,
     endedAt: Date,
+    // Live session (see session.service.ts)
+    endsAt: Date, // startedAt + durationMinutes
+    customerSeenAt: Date,
+    astrologerSeenAt: Date,
     durationMinutes: { type: Number, min: 1, required: true },
     ratePerMinuteMinor: { type: Number, min: 0, required: true },
     amountMinor: { type: Number, min: 0, required: true },

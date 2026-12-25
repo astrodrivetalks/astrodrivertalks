@@ -10,7 +10,7 @@ import { TextareaField } from '@/components/ui/formik-fields';
 
 type Msg = { _id: string; authorType: 'customer' | 'agent' | 'system'; body: string; createdAt: string };
 
-export function TicketThread({ id, messages }: { id: string; messages: Msg[] }) {
+export function TicketThread({ id, messages, canReply }: { id: string; messages: Msg[]; canReply: boolean }) {
   const { formik, state } = useActionFormik<{ body: string }, FormState>({
     initialValues: { body: '' }, validationSchema: adminReplySchema, action: replyToTicket.bind(null, id),
   });
@@ -27,13 +27,13 @@ export function TicketThread({ id, messages }: { id: string; messages: Msg[] }) 
           </li>
         ))}
       </ol>
-      <FormikProvider value={formik}>
+      {canReply && <FormikProvider value={formik}>
         <Form className="space-y-3" noValidate>
           <TextareaField name="body" id="reply" label="Reply" labelHidden rows={3} maxLength={4000} placeholder="Write a reply to the customer…" />
           <FormMessage error={state.error} />
           <div className="flex justify-end"><Button type="submit" size="sm" disabled={formik.isSubmitting}>{formik.isSubmitting ? 'Sending…' : 'Send reply'}</Button></div>
         </Form>
-      </FormikProvider>
+      </FormikProvider>}
     </Card>
   );
 }

@@ -14,6 +14,8 @@ export interface AuthContext {
   roles: string[];
   permissions: string[];
   sessionId: string;
+  /** The session passed the authenticator step; admin access needs it. */
+  mfa: boolean;
 }
 
 declare module 'express-serve-static-core' {

@@ -39,6 +39,8 @@ const METHOD: Record<string, Crud> = { POST: 'create', PATCH: 'update', PUT: 'up
 const VERBS: Record<string, { crud: Crud; verb: string }> = {
   messages: { crud: 'update', verb: 'reply' },
   cancel: { crud: 'update', verb: 'cancel' },
+  join: { crud: 'update', verb: 'join' },
+  end: { crud: 'update', verb: 'end' },
   review: { crud: 'create', verb: 'review' },
   reset: { crud: 'update', verb: 'mfa-reset' },
   recharge: { crud: 'create', verb: 'recharge' },
@@ -65,6 +67,8 @@ export function auditRoute(method: string, path: string): AuditRoute | undefined
     return a && { module: BY_KEY.get('AUTH')!, resourceType: 'auth', ...a };
   }
   if (seg.at(-1) === 'promo-check') return undefined; // a POST that only looks up a discount
+  // Live sessions: sync runs every few seconds, and each chat message is already stored with its sender and time.
+  if (area === 'me' && name === 'consultations' && ['sync', 'messages'].includes(seg.at(-1)!)) return undefined;
   let key: string | undefined;
   let resourceType = name ?? '';
   if (area === 'admin' && name) key = moduleKey(name);

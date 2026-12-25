@@ -60,6 +60,8 @@ All tenant-scoped routes resolve the tenant from the `x-tenant` header (slug) or
 | GET/PATCH/DELETE | `/birth-profiles/:id` | Bearer |
 | GET | `/public/{astrologers,astrologers/:slug,horoscopes,banners,faqs,services,pages/:slug}` | – |
 | GET/POST | `/me/{wallet,wallet/ledger,wallet/promo-check,wallet/recharge,transactions,consultations,tickets}` | Bearer |
+| GET | `/me/consultations/:id` · `/me/consultations/:id/messages` | Bearer (customer or astrologer) |
+| POST | `/me/consultations/:id/{join,sync,messages,end}` (live chat and calls) | Bearer (customer or astrologer) |
 | POST | `/me/consultations/:id/{cancel,review}` · `/me/tickets/:id/messages` | Bearer |
 | GET | `/admin/dashboard` | Bearer (staff) |
 | GET/POST/PATCH/DELETE | `/admin/:resource[/:id]` (30 resources, permission `MODULE.ACTION`) | Bearer (staff) |

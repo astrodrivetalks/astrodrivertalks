@@ -29,13 +29,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [state.n]);
 
   useEffect(() => {
+    let lastRefresh = 0;
+    // Picks up role changes in the background; the current page stays as it is if this fails.
+    const refresh = (minGapMs: number) => {
+      if (Date.now() - lastRefresh < minGapMs) return;
+      lastRefresh = Date.now();
+      apiFetch<MeResponse>('/auth/me').then(
+        (me) => setState((s) => (s.status === 'authenticated' && s.user?.id === me.user._id ? { ...s, user: toCurrentUser(me) } : s)),
+        () => undefined,
+      );
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible' && getRefreshToken()) refresh(30_000); };
     const onSession = (e: Event) => {
-      const kind = (e as CustomEvent<'changed' | 'expired'>).detail;
+      const kind = (e as CustomEvent<'changed' | 'expired' | 'refresh'>).detail;
+      if (kind === 'refresh') { refresh(2_000); return; }
       // 'changed' (sign in / out): show loading until /auth/me answers, so guards don't act on the old state.
       setState((s) => (kind === 'expired' ? { ...s, status: 'unauthenticated', user: null } : { status: 'loading', user: null, n: s.n + 1 }));
     };
     window.addEventListener(SESSION_EVENT, onSession);
-    return () => window.removeEventListener(SESSION_EVENT, onSession);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.removeEventListener(SESSION_EVENT, onSession); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
 
   const signOut = useCallback(async () => {

@@ -128,6 +128,13 @@ export function normalizePermissions(input: string[], app: RoleApp): string[] {
   return out.sort();
 }
 
+/**
+ * Admin-panel permissions in `wanted` that `held` doesn't include. Customer-app permissions are left out:
+ * they only reach the account's own wallet, bookings and tickets, so granting them never raises access.
+ */
+export const missingPermissions = (held: string[], wanted: string[]) =>
+  wanted.filter((c) => !c.startsWith('APP_') && !held.includes(c));
+
 // ───────── Legacy codes (MODULE.VIEW / CREATE / EDIT / DELETE, one code shared by several menus) ─────────
 
 const LEGACY_MODULES: Record<string, string[]> = {

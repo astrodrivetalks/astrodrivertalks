@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Clock, MapPin } from 'lucide-react';
+import { RequirePermission } from '@/components/session/require-permission';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import type { Paged } from '@/lib/api/errors';
@@ -46,7 +47,7 @@ function Body({ d, sp }: { d: Paged<BirthProfile>; sp: { saved?: string; deleted
           ))}
         </div>
       ) : (
-        <Card><EmptyState title="No birth profiles yet" description="Add birth details for yourself and family. Astrologers use them to read the chart." action={<ButtonLink href="/account/profiles/new">Add profile</ButtonLink>} /></Card>
+        <Card><EmptyState title="No birth profiles yet" description="Add birth details for yourself and family. Astrologers use them to read the chart." action={<RequirePermission module="APP_BIRTH_PROFILES" action="WRITE" fallback={null}><ButtonLink href="/account/profiles/new">Add profile</ButtonLink></RequirePermission>} /></Card>
       )}
     </>
   );

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Wallet } from 'lucide-react';
 import { useSession } from '@/components/session/session-provider';
 import { useApi } from '@/lib/api/use-api';
+import { can } from '@/lib/permissions';
 import { homeFor } from '@/lib/auth';
 import { formatMoney } from '@/lib/format';
 import { Avatar, ButtonLink } from '@/components/ui';
@@ -11,7 +12,7 @@ import { Avatar, ButtonLink } from '@/components/ui';
 /** Header sign-in buttons, or the signed-in user's avatar and wallet balance (loaded in the browser). */
 export function AccountArea() {
   const { status, user } = useSession();
-  const wallet = useApi<{ totalMinor: number }>(user?.userType === 'customer' ? '/me/wallet' : null);
+  const wallet = useApi<{ totalMinor: number }>(user?.userType === 'customer' && can(user, 'APP_WALLET', 'READ') ? '/me/wallet' : null);
 
   if (status === 'loading') return <div className="h-9 w-28 animate-pulse rounded-full bg-line/60" />;
   if (!user) {

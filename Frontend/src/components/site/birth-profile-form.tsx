@@ -19,7 +19,7 @@ const FIELD_MAP = {
   'birthPlace.city': 'city', 'birthPlace.countryCode': 'countryCode', 'birthPlace.latitude': 'latitude', 'birthPlace.longitude': 'longitude',
 };
 
-export function BirthProfileForm({ profile }: { profile?: BirthProfile }) {
+export function BirthProfileForm({ profile, readOnly = false }: { profile?: BirthProfile; readOnly?: boolean }) {
   const bp = profile?.birthPlace;
   const { formik, state } = useActionFormik({
     initialValues: {
@@ -54,7 +54,8 @@ export function BirthProfileForm({ profile }: { profile?: BirthProfile }) {
 
   return (
     <FormikProvider value={formik}>
-      <Form className="space-y-8" noValidate>
+      <Form noValidate>
+        <fieldset disabled={readOnly} className="min-w-0 space-y-8">
         <section className="grid gap-5 sm:grid-cols-2">
           <h2 className="font-display text-lg font-semibold text-ink-900 sm:col-span-2">Who is this for?</h2>
           <TextField name="profileName" id="profileName" label="Profile name" placeholder="e.g. Me, Amma, Arjun" maxLength={80} />
@@ -103,9 +104,10 @@ export function BirthProfileForm({ profile }: { profile?: BirthProfile }) {
         </section>
 
         <FormMessage error={state.error} />
-        <div className="flex gap-3">
+        {!readOnly && <div className="flex gap-3">
           <Button type="submit" disabled={formik.isSubmitting}>{formik.isSubmitting ? 'Saving…' : profile ? 'Save changes' : 'Create profile'}</Button>
-        </div>
+        </div>}
+        </fieldset>
       </Form>
     </FormikProvider>
   );

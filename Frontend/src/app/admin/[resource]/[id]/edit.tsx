@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 import { getResource, type ResourceConfig } from '@/lib/admin/resources';
 import { deleteResource, saveResource } from '@/app/actions/admin';
 import { QueryView } from '@/components/session/query-view';
+import { toApiError } from '@/lib/api/browser';
 import { useApi } from '@/lib/api/use-api';
 import { Alert, Button, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { PageHeader } from '@/components/admin/page-header';
@@ -15,6 +17,7 @@ import { TicketThread } from '@/components/admin/ticket-thread';
 import { formatDateTime } from '@/lib/format';
 import { can, moduleKey } from '@/lib/permissions';
 import { useSession } from '@/components/session/session-provider';
+import { FormMessage } from '@/components/ui/form';
 import { MfaReset } from '@/components/admin/mfa-reset';
 import { RoleEditView } from '@/components/admin/role-editor';
 
@@ -49,13 +52,27 @@ function GenericEditView({ slug, id }: { slug: string; id: string }) {
   const q = useApi<Record<string, unknown>>(`/admin/${r.api}/${id}`);
   const editable = !!r.fields && r.canEdit !== false && can(user, moduleKey(r.api), 'WRITE');
   const deletable = r.canDelete !== false && can(user, moduleKey(r.api), 'DELETE');
-  const refOptions = useRefOptions(editable ? r.fields : undefined);
+  const refOptions = useRefOptions(r.fields);
   const notFound = <Card><EmptyState title={`${r.singular} not found`} description="It may have been deleted." /></Card>;
   if (q.error?.status === 400) return notFound;
   return (
     <QueryView q={{ ...q, data: q.data && refOptions ? q.data : undefined }} skeleton={<Skeleton className="h-[480px]" />} notFound={notFound}>
       {(record) => <Edit r={r} id={id} record={record} editable={editable} deletable={deletable} refOptions={refOptions!} replied={!!replied} />}
     </QueryView>
+  );
+}
+
+function DeleteCard({ r, id }: { r: ResourceConfig; id: string }) {
+  const [error, setError] = useState<string>();
+  return (
+    <Card className="p-6">
+      <h2 className="mb-2 text-sm font-semibold text-ink-900">Delete {r.singular.toLowerCase()}</h2>
+      <p className="mb-4 text-sm text-ink-600">This permanently removes the record. It is recorded in the audit log.</p>
+      {error && <div className="mb-3"><FormMessage error={error} /></div>}
+      <form action={async () => { setError(undefined); try { await deleteResource(r.slug, id); } catch (e) { setError(toApiError(e).message); } }}>
+        <Button variant="danger" size="sm" type="submit"><Trash2 size={16} /> Delete</Button>
+      </form>
+    </Card>
   );
 }
 
@@ -74,26 +91,20 @@ function Edit({ r, id, record, editable, deletable, refOptions, replied }: { r: 
       {replied && <div className="mb-4"><Alert tone="success">Reply sent to the customer.</Alert></div>}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
-          {editable ? (
+          {r.fields ? (
             <Card className="p-6 md:p-8">
-              <ResourceForm fields={r.fields!} values={record} action={saveResource.bind(null, r.slug, id)} cancelHref={`/admin/${r.slug}`} isEdit refOptions={refOptions} />
+              <ResourceForm readOnly={!editable} fields={r.fields} values={record} action={saveResource.bind(null, r.slug, id)} cancelHref={`/admin/${r.slug}`} isEdit refOptions={refOptions} />
             </Card>
           ) : (
             <Card className="p-6"><pre className="overflow-x-auto text-xs text-ink-800">{JSON.stringify(record, null, 2)}</pre></Card>
           )}
-          {r.slug === 'tickets' && <TicketThread id={id} messages={(record.messages as never[]) ?? []} />}
+          {r.slug === 'tickets' && <TicketThread id={id} canReply={editable} messages={(record.messages as never[]) ?? []} />}
         </div>
         <div className="space-y-6">
           <Summary r={r} record={record} />
           {r.api === 'users' && !!record.mfaEnabledAt && user?.userType === 'super_admin' && <MfaReset userId={id} enabledAt={String(record.mfaEnabledAt)} />}
           {deletable && !!r.fields && (
-            <Card className="p-6">
-              <h2 className="mb-2 text-sm font-semibold text-ink-900">Delete {r.singular.toLowerCase()}</h2>
-              <p className="mb-4 text-sm text-ink-600">This permanently removes the record. It is recorded in the audit log.</p>
-              <form action={() => deleteResource(r.slug, id)}>
-                <Button variant="danger" size="sm" type="submit"><Trash2 size={16} /> Delete</Button>
-              </form>
-            </Card>
+            <DeleteCard r={r} id={id} />
           )}
         </div>
       </div>

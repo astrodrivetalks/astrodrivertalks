@@ -36,6 +36,11 @@ export interface CrudResource {
   /** Throw to stop a delete (e.g. a role that is still assigned). */
   beforeDelete?: (id: string, req: Request) => Promise<void>;
   projection?: string;
+  /**
+   * Fields only a Super Admin may see or change. Mark them `select: false` in the model, so no other query returns them.
+   * They are returned when a Super Admin opens one record, never in lists, and the audit log hides their values.
+   */
+  superAdminFields?: string[];
 }
 
 const listQuery = z.object({
@@ -60,6 +65,18 @@ const guard =
 
 export function crudRouter(r: CrudResource) {
   const router = Router();
+  const restricted = r.superAdminFields ?? [];
+  const isSuper = (req: Request) => req.auth!.userType === 'super_admin';
+  const assertMayWrite = (req: Request, data: Record<string, unknown>) => {
+    const denied = restricted.filter((f) => data[f] !== undefined);
+    if (denied.length && !isSuper(req)) throw AppError.forbidden(`Only a Super Admin can change: ${denied.join(', ')}`);
+  };
+  /** Audits a change, saying that a restricted field was set but not its value. */
+  const audit = (req: Request, c: { before?: unknown; after?: Record<string, unknown>; touched?: string[] }) => {
+    const after = c.after && Object.fromEntries(Object.entries(c.after).filter(([k]) => !restricted.includes(k)));
+    auditChange(req, { ...c, after });
+    for (const field of restricted) if (c.touched?.includes(field)) req.audit!.changes!.push({ field, to: '[hidden]' });
+  };
   const scopeFilter = (req: Request) => (r.scope === 'tenant' ? { tenantId: req.tenant!.id } : {});
   const updateSchema = r.update ?? r.create.partial();
 
@@ -82,6 +99,7 @@ export function crudRouter(r: CrudResource) {
       const rx = new RegExp(escapeRegex(q), 'i');
       filter.$or = r.searchFields.map((f) => ({ [f]: rx }));
     }
+    if (sort && restricted.includes(sort.replace(/^-/, ''))) throw AppError.badRequest('Cannot sort by this field'); // the order would hint at the values
     const sortSpec = sort ? { [sort.replace(/^-/, '')]: sort.startsWith('-') ? -1 : 1 } : (r.defaultSort ?? { createdAt: -1 });
 
     const [items, total] = await Promise.all([
@@ -92,7 +110,9 @@ export function crudRouter(r: CrudResource) {
   }));
 
   router.get('/:id', guard(r, 'READ'), asyncHandler(async (req, res) => {
-    const doc = await withPopulate(r.model.findOne({ _id: req.params.id, ...scopeFilter(req) }, r.projection)).lean();
+    const one = r.model.findOne({ _id: req.params.id, ...scopeFilter(req) }, r.projection);
+    if (restricted.length && isSuper(req)) one.select(restricted.map((f) => `+${f}`).join(' '));
+    const doc = await withPopulate(one).lean();
     if (!doc) throw AppError.notFound();
     res.json({ success: true, data: doc });
   }));
@@ -102,13 +122,14 @@ export function crudRouter(r: CrudResource) {
   if (r.allowCreate !== false) router.post('/', guard(r, 'WRITE'), asyncHandler(async (req, res) => {
     const parsed = r.create.safeParse(req.body);
     if (!parsed.success) throw AppError.badRequest('Validation failed', z.flattenError(parsed.error).fieldErrors);
+    assertMayWrite(req, parsed.data);
     let data: Record<string, unknown> = { ...parsed.data, ...scopeFilter(req) };
     if (r.autoCode && !data[r.autoCode.field]) {
       data[r.autoCode.field] = await nextCode(req.tenant!.id, r.name, r.autoCode.prefix);
     }
     if (r.beforeCreate) data = await r.beforeCreate(data, req);
     const doc = await r.model.create(data);
-    auditChange(req, { after: doc.toJSON(), touched: Object.keys(data) });
+    audit(req, { after: doc.toJSON(), touched: Object.keys(data) });
     res.status(201).json({ success: true, data: doc.toJSON() });
   }));
 
@@ -116,6 +137,7 @@ export function crudRouter(r: CrudResource) {
     const parsed = updateSchema.safeParse(req.body);
     if (!parsed.success) throw AppError.badRequest('Validation failed', z.flattenError(parsed.error).fieldErrors);
     let data = parsed.data as Record<string, unknown>;
+    assertMayWrite(req, data);
     if (r.beforeUpdate) data = await r.beforeUpdate(data, req);
     const prev = await r.model.findOne({ _id: req.params.id, ...scopeFilter(req) }).lean();
     const doc = await r.model.findOneAndUpdate(
@@ -125,7 +147,7 @@ export function crudRouter(r: CrudResource) {
     );
     if (!doc) throw AppError.notFound();
     if (r.afterUpdate) await r.afterUpdate(prev, doc, req);
-    auditChange(req, { before: prev, after: doc.toJSON(), touched: Object.keys(data) });
+    audit(req, { before: prev, after: doc.toJSON(), touched: Object.keys(data) });
     res.json({ success: true, data: doc.toJSON() });
   }));
 

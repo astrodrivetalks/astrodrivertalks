@@ -1,0 +1,218 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Clock, LogOut } from 'lucide-react';
+import { NotFoundCard, QueryView } from '@/components/session/query-view';
+import { useSession } from '@/components/session/session-provider';
+import { AccountTitle } from '@/components/site/account-title';
+import { Alert, Avatar, Button, ButtonLink, Card, Skeleton, StatusBadge } from '@/components/ui';
+import { apiFetch, invalidate, toApiError } from '@/lib/api/browser';
+import { useApi } from '@/lib/api/use-api';
+import type { ChatMessage, SessionDetails, SessionState } from '@/lib/account/types';
+import { formatDate, formatDateTime, humanize } from '@/lib/format';
+import { can } from '@/lib/permissions';
+import { Chat } from './chat';
+
+// The call library is large, so it loads only when someone joins a call.
+const Call = dynamic(() => import('./call').then((m) => m.Call), { ssr: false, loading: () => <Skeleton className="aspect-video" /> });
+
+const SYNC_MS = 2_500;
+const OPEN = ['confirmed', 'in_progress'];
+const KIND = { chat: 'chat', audio: 'call', video: 'video call' } as const;
+type CallAccess = { url: string; token: string };
+
+export function SessionView({ id }: { id: string }) {
+  const valid = /^[a-f\d]{24}$/i.test(id);
+  const q = useApi<SessionDetails>(valid ? `/me/consultations/${id}` : null);
+  const notFound = <NotFoundCard title="Consultation not found" />;
+  if (!valid) return notFound;
+  return <QueryView q={q} skeleton={<Skeleton className="h-[480px]" />} notFound={notFound}>{(d) => <Session details={d} />}</QueryView>;
+}
+
+function Session({ details: d }: { details: SessionDetails }) {
+  const { user } = useSession();
+  const [live, setLive] = useState<{ call: CallAccess | null } | null>(null);
+  const [ended, setEnded] = useState<SessionState | null>(null);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const onEnded = useCallback((s: SessionState) => { setLive(null); setEnded(s); invalidate(); }, []);
+
+  async function join() {
+    setBusy(true); setError(undefined);
+    try { setLive({ call: (await apiFetch<{ call: CallAccess | null }>(`/me/consultations/${d._id}/join`, { method: 'POST' })).call }); }
+    catch (e) { setError(toApiError(e).message); }
+    setBusy(false);
+  }
+
+  const s = ended ?? d;
+  if (live) return <Live details={d} call={live.call} onLeave={() => { setLive(null); invalidate(); }} onEnded={onEnded} />;
+  return (
+    <>
+      <AccountTitle title={`${humanize(KIND[d.type])} with ${d.otherName}`} sub={`${d.durationMinutes} minutes · ${d.code}`} action={<StatusBadge value={s.status} />} />
+      {OPEN.includes(s.status) ? <Lobby d={d} canJoin={can(user, 'APP_CONSULTATIONS', 'WRITE')} busy={busy} error={error} onJoin={join} /> : <Finished d={d} status={s.status} />}
+      <SharedDetails d={d} />
+    </>
+  );
+}
+
+// ───────── Before joining ─────────
+
+function Lobby({ d, canJoin, busy, error, onJoin }: { d: SessionDetails; canJoin: boolean; busy: boolean; error?: string; onJoin: () => void }) {
+  const now = useNow(10_000);
+  const early = !!d.opensAt && now < new Date(d.opensAt).getTime();
+  return (
+    <Card className="flex flex-col items-center gap-4 p-8 text-center">
+      <Avatar name={d.otherName} size={72} />
+      <div>
+        <p className="font-display text-xl font-semibold text-ink-900">{d.otherName}</p>
+        {d.scheduledAt && <p className="mt-1 text-sm text-ink-600">Scheduled for {formatDateTime(d.scheduledAt)}</p>}
+      </div>
+      <p className="max-w-md text-sm text-ink-600">
+        {d.startedAt ? 'This session has started. The time keeps running until you rejoin.' : `The ${d.durationMinutes} minutes start when you are both here.`}
+        {d.type !== 'chat' && ` Your browser will ask to use your ${d.type === 'video' ? 'camera and microphone' : 'microphone'}.`}
+      </p>
+      {!d.callsReady && <Alert tone="warning">Audio and video calls are not set up yet. Please contact support.</Alert>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {canJoin && d.callsReady && (
+        <Button size="lg" onClick={onJoin} disabled={busy || early}>{busy ? 'Joining…' : d.startedAt ? `Rejoin ${KIND[d.type]}` : `Join ${KIND[d.type]}`}</Button>
+      )}
+      {early && <p className="text-xs text-ink-600">You can join from {formatDateTime(d.opensAt!)}.</p>}
+    </Card>
+  );
+}
+
+/** Birth details the customer chose to share, and their question. The API sends the birth details to the astrologer only. */
+function SharedDetails({ d }: { d: SessionDetails }) {
+  const p = d.birthProfile;
+  if (!p && !d.notes) return null;
+  return (
+    <Card className="mt-6 p-5 text-sm text-ink-800">
+      {d.notes && <p><span className="font-semibold text-ink-900">Question:</span> {d.notes}</p>}
+      {p && (
+        <p className={d.notes ? 'mt-2' : undefined}>
+          <span className="font-semibold text-ink-900">Birth details ({p.profileName}):</span> {formatDate(p.birthDetails.dateOfBirth)}
+          {p.birthDetails.localTime ? `, ${p.birthDetails.localTime.slice(0, 5)}` : ''} ({p.birthDetails.timeAccuracy === 'unknown' ? 'time unknown' : `time ${p.birthDetails.timeAccuracy}, ${p.birthDetails.timeZone}`}) · {[p.birthPlace.city, p.birthPlace.state, p.birthPlace.countryCode].filter(Boolean).join(', ')}
+          {' '}({p.birthPlace.latitude}, {p.birthPlace.longitude})
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function Finished({ d, status }: { d: SessionDetails; status: string }) {
+  const q = useApi<ChatMessage[]>(`/me/consultations/${d._id}/messages`);
+  return (
+    <div className="space-y-4">
+      <Alert tone="info" action={d.role === 'customer' && status === 'completed' ? <ButtonLink href="/account/consultations" size="sm" variant="outline">Leave a review</ButtonLink> : undefined}>
+        {status === 'completed' ? 'This session is complete.' : `This session was ${humanize(status).toLowerCase()}.`}
+      </Alert>
+      <QueryView q={q} skeleton={<Skeleton className="h-64" />}>
+        {(messages) => (messages.length ? <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} /></Card> : null)}
+      </QueryView>
+    </div>
+  );
+}
+
+// ───────── Live ─────────
+
+function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails; call: CallAccess | null; onLeave: () => void; onEnded: (s: SessionState) => void }) {
+  // For calls the session (and the paid time) starts only after the audio connection works.
+  const [connected, setConnected] = useState(!call);
+  const [state, setState] = useState<SessionState>(d);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [endsAt, setEndsAt] = useState<number>();
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState<string>();
+  const since = useRef<string | undefined>(undefined);
+
+  const add = useCallback((rows: ChatMessage[]) => {
+    if (!rows.length) return;
+    setMessages((old) => {
+      const byId = new Map(old.map((m) => [m._id, m]));
+      rows.forEach((m) => byId.set(m._id, m));
+      return byId.size === old.length ? old : [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!connected) return;
+    let alive = true;
+    let running = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const sync = async () => {
+      if (running) return;
+      running = true;
+      clearTimeout(timer);
+      try {
+        const r = await apiFetch<{ session: SessionState; messages: ChatMessage[] }>(`/me/consultations/${d._id}/sync`, { method: 'POST', body: JSON.stringify({ since: since.current }) });
+        if (!alive) return;
+        since.current = r.messages.at(-1)?.createdAt ?? since.current;
+        add(r.messages);
+        setState(r.session);
+        setEndsAt(r.session.remainingMs === undefined ? undefined : Date.now() + r.session.remainingMs);
+        setOffline(false);
+        if (!OPEN.includes(r.session.status)) { onEnded(r.session); return; }
+      } catch (e) {
+        if (!alive) return;
+        const err = toApiError(e);
+        if (err.status >= 500) setOffline(true); // temporary: keep trying
+        else { setError(err.message); if (err.status === 403 || err.status === 404) return; }
+      } finally { running = false; }
+      if (alive) timer = setTimeout(sync, SYNC_MS);
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') void sync(); };
+    void sync();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [connected, d._id, add, onEnded]);
+
+  async function send(body: string) {
+    add([await apiFetch<ChatMessage>(`/me/consultations/${d._id}/messages`, { method: 'POST', body: JSON.stringify({ body }) })]);
+  }
+  async function end() {
+    if (!window.confirm('End the session now? The remaining minutes are not refunded.')) return;
+    setError(undefined);
+    try { onEnded(await apiFetch<SessionState>(`/me/consultations/${d._id}/end`, { method: 'POST' })); }
+    catch (e) { setError(toApiError(e).message); }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card className="flex flex-wrap items-center gap-4 p-4">
+        <Avatar name={d.otherName} size={44} online={state.otherPresent} />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-semibold text-ink-900">{d.otherName}</h1>
+          <p className="text-xs text-ink-600" role="status">{!connected ? 'Connecting…' : state.otherPresent ? 'Here now' : state.startedAt ? 'Away' : `Waiting for ${d.otherName} to join`}</p>
+        </div>
+        <Countdown endsAt={endsAt} minutes={d.durationMinutes} />
+        <Button variant="outline" size="sm" onClick={onLeave}><LogOut size={16} aria-hidden /> Leave</Button>
+        {d.role === 'customer' && state.status === 'in_progress' && <Button variant="danger" size="sm" onClick={end}>End session</Button>}
+      </Card>
+      {offline && <Alert tone="warning">Connection problem. Reconnecting…</Alert>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      <div className={call ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : undefined}>
+        {call && <Call access={call} type={d.type as 'audio' | 'video'} otherName={d.otherName} onConnected={() => setConnected(true)} onLeave={onLeave} />}
+        <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} onSend={send} /></Card>
+      </div>
+      <SharedDetails d={d} />
+    </div>
+  );
+}
+
+function Countdown({ endsAt, minutes }: { endsAt?: number; minutes: number }) {
+  const now = useNow(1_000);
+  const left = endsAt === undefined ? minutes * 60 : Math.max(0, Math.ceil((endsAt - now) / 1000));
+  const low = endsAt !== undefined && left <= 60;
+  return (
+    <span className={`inline-flex items-center gap-1.5 font-ui text-lg font-semibold tabular ${low ? 'text-danger' : 'text-ink-900'}`} role="timer" aria-label={endsAt === undefined ? 'Time not started' : 'Time left'}>
+      <Clock size={18} aria-hidden /> {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+    </span>
+  );
+}
+
+function useNow(everyMs: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), everyMs); return () => clearInterval(t); }, [everyMs]);
+  return now;
+}

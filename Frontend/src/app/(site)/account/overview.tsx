@@ -10,6 +10,7 @@ import type { BirthProfile, MyConsultation, WalletSummary } from '@/lib/account/
 import { AccountTitle } from '@/components/site/account-title';
 import { Avatar, ButtonLink, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { formatDateTime, formatMoney, humanize } from '@/lib/format';
+import { RequirePermission } from '@/components/session/require-permission';
 import { can } from '@/lib/permissions';
 
 const SKELETON = <div className="space-y-5"><Skeleton className="h-12 w-72" /><Skeleton className="h-48" /><Skeleton className="h-64" /></div>;
@@ -19,7 +20,7 @@ export function Overview() {
   // Only load the sections this user's role allows; the rest are left out of the page.
   const show = { wallet: can(user, 'APP_WALLET', 'READ'), cons: can(user, 'APP_CONSULTATIONS', 'READ'), profiles: can(user, 'APP_BIRTH_PROFILES', 'READ') };
   const w = useApi<WalletSummary>(show.wallet ? '/me/wallet' : null);
-  const c = useApi<Paged<MyConsultation>>(show.cons ? '/me/consultations?limit=20' : null);
+  const c = useApi<Paged<MyConsultation>>(show.cons ? `/me/consultations?limit=20${user?.userType === 'astrologer' ? '&as=astrologer' : ''}` : null);
   const p = useApi<Paged<BirthProfile>>(show.profiles ? '/birth-profiles?limit=3' : null);
   const ready = (!show.wallet || w.data) && (!show.cons || c.data) && (!show.profiles || p.data);
   const all = ready ? { wallet: w.data, cons: c.data, profiles: p.data } : undefined;
@@ -32,10 +33,11 @@ export function Overview() {
       </>
     );
   }
-  return <QueryView q={q} skeleton={SKELETON}>{({ wallet, cons, profiles }) => <OverviewBody user={user} wallet={wallet} cons={cons} profiles={profiles} />}</QueryView>;
+  return <QueryView q={q} skeleton={SKELETON}>{({ wallet, cons, profiles }) => <OverviewBody user={user} isAstrologer={user?.userType === 'astrologer'} wallet={wallet} cons={cons} profiles={profiles} />}</QueryView>;
 }
 
-function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string } | null; wallet?: WalletSummary; cons?: Paged<MyConsultation>; profiles?: Paged<BirthProfile> }) {
+function OverviewBody({ user, isAstrologer, wallet, cons, profiles }: { user: { name: string } | null; isAstrologer: boolean; wallet?: WalletSummary; cons?: Paged<MyConsultation>; profiles?: Paged<BirthProfile> }) {
+  const otherName = (c: MyConsultation) => (isAstrologer ? c.customerId?.name ?? 'Customer' : c.astrologerId?.displayName ?? 'Astrologer');
   const upcoming = (cons?.items ?? []).filter((c) => ['requested', 'confirmed', 'in_progress'].includes(c.status));
   const completed = (cons?.items ?? []).filter((c) => c.status === 'completed').length;
 
@@ -50,8 +52,8 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
             Cash <span className="font-semibold text-white tabular">{formatMoney(wallet.balanceMinor)}</span> · Bonus <span className="font-semibold text-primary-400 tabular">{formatMoney(wallet.bonusMinor)}</span>
           </p>
           <div className="mt-6 flex flex-wrap gap-2">
-            <ButtonLink href="/account/wallet"><Plus size={16} aria-hidden /> Add money</ButtonLink>
-            <ButtonLink href="/astrologers?online=true" variant="outline" className="border-white/20 bg-transparent text-white hover:bg-white/10">Consult now</ButtonLink>
+            <RequirePermission module="APP_WALLET" action="WRITE" fallback={null}><ButtonLink href="/account/wallet"><Plus size={16} aria-hidden /> Add money</ButtonLink></RequirePermission>
+            <RequirePermission module="APP_CONSULTATIONS" action="WRITE" fallback={null}><ButtonLink href="/astrologers?online=true" variant="outline" className="border-white/20 bg-transparent text-white hover:bg-white/10">Consult now</ButtonLink></RequirePermission>
           </div>
         </div>}
         {cons && <Card className="flex flex-col justify-between p-6">
@@ -74,9 +76,9 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
             <ul className="space-y-2">
               {upcoming.slice(0, 4).map((c) => (
                 <li key={c._id} className="flex items-center gap-3 rounded-2xl border border-line p-3">
-                  <Avatar name={c.astrologerId?.displayName} size={40} />
+                  <Avatar name={otherName(c)} size={40} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold text-ink-900">{c.astrologerId?.displayName ?? 'Astrologer'}</p>
+                    <p className="truncate font-semibold text-ink-900"><Link href={`/account/consultations/${c._id}`} className="hover:underline">{otherName(c)}</Link></p>
                     <p className="text-xs text-ink-600">{humanize(c.type)} · {c.durationMinutes} min · {c.scheduledAt ? formatDateTime(c.scheduledAt) : 'Start now'}</p>
                   </div>
                   <StatusBadge value={c.status} />
@@ -84,7 +86,7 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
               ))}
             </ul>
           ) : (
-            <EmptyState title="Nothing booked" description="Find an astrologer who is online now." action={<ButtonLink href="/astrologers" size="sm">Browse astrologers</ButtonLink>} />
+            <EmptyState title="Nothing booked" description={isAstrologer ? 'New bookings from customers appear here.' : 'Find an astrologer who is online now.'} action={!isAstrologer && <RequirePermission module="APP_CONSULTATIONS" action="WRITE" fallback={null}><ButtonLink href="/astrologers" size="sm">Browse astrologers</ButtonLink></RequirePermission>} />
           )}
         </Card>}
 
@@ -108,7 +110,7 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string }
               ))}
             </ul>
           ) : (
-            <EmptyState title="No birth profiles yet" description="Add your birth details so astrologers can read your chart." action={<ButtonLink href="/account/profiles/new" size="sm">Add profile</ButtonLink>} />
+            <EmptyState title="No birth profiles yet" description="Add your birth details so astrologers can read your chart." action={<RequirePermission module="APP_BIRTH_PROFILES" action="WRITE" fallback={null}><ButtonLink href="/account/profiles/new" size="sm">Add profile</ButtonLink></RequirePermission>} />
           )}
         </Card>}
       </div>

@@ -13,16 +13,17 @@ import { GROUP_ORDER, RESOURCES } from '@/lib/admin/resources';
 import { ICONS } from '@/components/admin/icons';
 
 type Bucket = { count: number; amountMinor: number };
+/** Each section is missing when the role can't read the module it comes from. */
 interface DashboardData {
-  customers: { total: number; newThisMonth: number };
-  astrologers: { byStatus: Record<string, Bucket>; kycPending: number; online: number };
-  consultations: { byStatus: Record<string, Bucket> };
-  revenue: Record<string, Bucket>;
-  refunds: { pendingCount: number; pendingAmountMinor: number };
-  support: { openTickets: number };
-  recentTransactions: { _id: string; code: string; type: string; netMinor: number; status: string; createdAt: string; userId?: { name: string } }[];
-  topAstrologers: { _id: string; displayName: string; rating: number; consultationCount: number; isOnline: boolean; specializations: string[] }[];
-  daily: { date: string; consultations: number; amountMinor: number }[];
+  customers?: { total: number; newThisMonth: number };
+  astrologers?: { byStatus: Record<string, Bucket>; kycPending: number; online: number };
+  consultations?: { byStatus: Record<string, Bucket> };
+  revenue?: Record<string, Bucket>;
+  refunds?: { pendingCount: number; pendingAmountMinor: number };
+  support?: { openTickets: number };
+  recentTransactions?: { _id: string; code: string; type: string; netMinor: number; status: string; createdAt: string; userId?: { name: string } }[];
+  topAstrologers?: { _id: string; displayName: string; rating: number; consultationCount: number; isOnline: boolean; specializations: string[] }[];
+  daily?: { date: string; consultations: number; amountMinor: number }[];
 }
 
 const b = (x?: Bucket) => x ?? { count: 0, amountMinor: 0 };
@@ -87,13 +88,16 @@ function Welcome({ user }: { user: CurrentUser | null }) {
 }
 
 function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
-  const c = d.consultations.byStatus;
+  const c = d.consultations?.byStatus ?? {};
+  const kycPending = d.astrologers?.kycPending ?? 0;
+  const refunds = d.refunds ?? { pendingCount: 0, pendingAmountMinor: 0 };
+  const openTickets = d.support?.openTickets ?? 0;
   const totalCons = Object.values(c).reduce((s, x) => s + x.count, 0) || 1;
-  const consRevenue = b(d.revenue.consultation_payment);
-  const recharge = b(d.revenue.wallet_recharge);
-  const maxDay = Math.max(1, ...d.daily.map((x) => x.amountMinor));
-  const approved = b(d.astrologers.byStatus.approved).count;
-  const pendingAstro = b(d.astrologers.byStatus.pending).count;
+  const consRevenue = b(d.revenue?.consultation_payment);
+  const recharge = b(d.revenue?.wallet_recharge);
+  const maxDay = Math.max(1, ...(d.daily ?? []).map((x) => x.amountMinor));
+  const approved = b(d.astrologers?.byStatus.approved).count;
+  const pendingAstro = b(d.astrologers?.byStatus.pending).count;
 
   return (
     <>
@@ -105,42 +109,42 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
         <Link href="/admin" className="flex items-center gap-2 text-sm text-ink-800 hover:text-ink-900"><RefreshCw size={16} /> Updated just now</Link>
       </div>
 
-      {(d.astrologers.kycPending > 0 || d.refunds.pendingCount > 0 || d.support.openTickets > 0) && (
+      {(kycPending > 0 || refunds.pendingCount > 0 || openTickets > 0) && (
         <div id="alerts" className="mb-8 flex items-start gap-4 rounded-2xl bg-primary-100 px-5 py-4">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-300"><AlertTriangle size={18} className="text-ink-900" /></span>
           <div className="flex-1 text-sm text-ink-900">
             <p className="font-medium">
               {[
-                d.astrologers.kycPending && `${d.astrologers.kycPending} astrologer KYC ${d.astrologers.kycPending === 1 ? 'review' : 'reviews'}`,
-                d.refunds.pendingCount && `${d.refunds.pendingCount} pending refunds (${formatMoney(d.refunds.pendingAmountMinor)})`,
-                d.support.openTickets && `${d.support.openTickets} open support tickets`,
+                kycPending && `${kycPending} astrologer KYC ${kycPending === 1 ? 'review' : 'reviews'}`,
+                refunds.pendingCount && `${refunds.pendingCount} pending refunds (${formatMoney(refunds.pendingAmountMinor)})`,
+                openTickets && `${openTickets} open support tickets`,
               ].filter(Boolean).join(' · ')}
             </p>
             <p className="text-ink-800">These need attention to keep customers and astrologers happy.</p>
           </div>
           <div className="flex shrink-0 gap-4 text-sm font-semibold">
-            {d.astrologers.kycPending > 0 && <Link href="/admin/astrologers?kycStatus=submitted" className="underline underline-offset-4">Review KYC</Link>}
-            {d.refunds.pendingCount > 0 && <Link href="/admin/refunds?status=requested" className="underline underline-offset-4">Refunds</Link>}
-            {d.support.openTickets > 0 && <Link href="/admin/tickets?status=open" className="underline underline-offset-4">Tickets</Link>}
+            {kycPending > 0 && <Link href="/admin/astrologers?kycStatus=submitted" className="underline underline-offset-4">Review KYC</Link>}
+            {refunds.pendingCount > 0 && <Link href="/admin/refunds?status=requested" className="underline underline-offset-4">Refunds</Link>}
+            {openTickets > 0 && <Link href="/admin/tickets?status=open" className="underline underline-offset-4">Tickets</Link>}
           </div>
         </div>
       )}
 
-      <Card className="mb-6 p-6">
+      {(d.consultations || d.refunds) && <Card className="mb-6 p-6">
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-ink-900">Consultations this month</h2>
+          <h2 className="text-lg font-semibold text-ink-900">{d.consultations ? 'Consultations this month' : 'Refunds'}</h2>
           <span className="rounded-full border border-line px-3 py-1 text-sm text-ink-800">This month</span>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard label="Completed" value={formatMoney(b(c.completed).amountMinor)} tone="text-success" sub={`${b(c.completed).count} consultations`} href="/admin/consultations?status=completed" progress={b(c.completed).count / totalCons} barTone="bg-success" />
-          <MetricCard label="Confirmed & upcoming" value={formatMoney(b(c.confirmed).amountMinor + b(c.in_progress).amountMinor)} tone="text-ink-900" sub={`${b(c.confirmed).count + b(c.in_progress).count} consultations`} href="/admin/consultations?status=confirmed" progress={(b(c.confirmed).count + b(c.in_progress).count) / totalCons} barTone="bg-ink-900" />
-          <MetricCard label="Pending refunds" value={formatMoney(d.refunds.pendingAmountMinor)} tone="text-warning" sub={`${d.refunds.pendingCount} refund requests`} href="/admin/refunds?status=requested" progress={d.refunds.pendingCount / Math.max(1, totalCons)} barTone="bg-warning" />
-          <MetricCard label="Cancelled & missed" value={formatMoney(b(c.cancelled).amountMinor + b(c.missed).amountMinor)} tone="text-danger" sub={`${b(c.cancelled).count + b(c.missed).count} consultations`} href="/admin/consultations?status=cancelled" progress={(b(c.cancelled).count + b(c.missed).count) / totalCons} barTone="bg-danger" />
+          {d.consultations && <><MetricCard label="Completed" value={formatMoney(b(c.completed).amountMinor)} tone="text-success" sub={`${b(c.completed).count} consultations`} href="/admin/consultations?status=completed" progress={b(c.completed).count / totalCons} barTone="bg-success" />
+          <MetricCard label="Confirmed & upcoming" value={formatMoney(b(c.confirmed).amountMinor + b(c.in_progress).amountMinor)} tone="text-ink-900" sub={`${b(c.confirmed).count + b(c.in_progress).count} consultations`} href="/admin/consultations?status=confirmed" progress={(b(c.confirmed).count + b(c.in_progress).count) / totalCons} barTone="bg-ink-900" /></>}
+          {d.refunds && <MetricCard label="Pending refunds" value={formatMoney(refunds.pendingAmountMinor)} tone="text-warning" sub={`${refunds.pendingCount} refund requests`} href="/admin/refunds?status=requested" progress={refunds.pendingCount / Math.max(1, totalCons)} barTone="bg-warning" />}
+          {d.consultations && <MetricCard label="Cancelled & missed" value={formatMoney(b(c.cancelled).amountMinor + b(c.missed).amountMinor)} tone="text-danger" sub={`${b(c.cancelled).count + b(c.missed).count} consultations`} href="/admin/consultations?status=cancelled" progress={(b(c.cancelled).count + b(c.missed).count) / totalCons} barTone="bg-danger" />}
         </div>
-      </Card>
+      </Card>}
 
       <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Card className="p-6">
+        {d.daily && <Card className="p-6">
           <h2 className="text-lg font-semibold text-ink-900">Daily consultation value</h2>
           <p className="mb-6 text-sm text-ink-600">Booked consultation amount per day, last 14 days.</p>
           <div className="flex h-56 items-end gap-2" role="img" aria-label={`Daily consultation value for the last 14 days; highest ${formatMoney(maxDay)}`}>
@@ -156,18 +160,18 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
               </div>
             ))}
           </div>
-        </Card>
+        </Card>}
 
-        <Card className="p-6">
+        {(d.revenue || d.customers || d.astrologers) && <Card className="p-6">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-ink-900">Money movement</h2>
+            <h2 className="text-lg font-semibold text-ink-900">{d.revenue ? 'Money movement' : 'Customers and astrologers'}</h2>
             <span className="text-sm text-ink-600">This month</span>
           </div>
           <div className="space-y-3">
             {[
-              { label: 'Wallet recharges', value: recharge.amountMinor, n: recharge.count, icon: ArrowDownLeft, tone: 'text-success' },
-              { label: 'Consultation revenue', value: consRevenue.amountMinor, n: consRevenue.count, icon: ArrowUpRight, tone: 'text-ink-900' },
-              { label: 'Customers', value: null, n: d.customers.total, extra: `+${d.customers.newThisMonth} new`, icon: Users, tone: 'text-ink-900' },
+              ...(d.revenue ? [{ label: 'Wallet recharges', value: recharge.amountMinor, n: recharge.count, icon: ArrowDownLeft, tone: 'text-success' },
+              { label: 'Consultation revenue', value: consRevenue.amountMinor, n: consRevenue.count, icon: ArrowUpRight, tone: 'text-ink-900' }] : []),
+              ...(d.customers ? [{ label: 'Customers', value: null, n: d.customers.total, extra: `+${d.customers.newThisMonth} new`, icon: Users, tone: 'text-ink-900' }] : []),
             ].map((m) => (
               <div key={m.label} className="flex items-center gap-4 rounded-2xl border border-line p-4">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-fundo"><m.icon size={20} className="text-ink-800" /></span>
@@ -175,19 +179,19 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
                   <p className="text-sm text-ink-600">{m.label}</p>
                   <p className={`text-xl font-semibold tabular ${m.tone}`}>{m.value === null ? m.n.toLocaleString('en-IN') : formatMoney(m.value)}</p>
                 </div>
-                <span className="text-sm text-ink-600 tabular">{m.extra ?? `${m.n} txns`}</span>
+                <span className="text-sm text-ink-600 tabular">{('extra' in m && m.extra) || `${m.n} txns`}</span>
               </div>
             ))}
-            <div className="grid grid-cols-2 gap-3 pt-1 text-sm">
+            {d.astrologers && <div className="grid grid-cols-2 gap-3 pt-1 text-sm">
               <div className="rounded-2xl bg-success-soft p-4"><p className="text-ink-800">Approved astrologers</p><p className="text-xl font-semibold text-success tabular">{approved}</p></div>
               <div className="rounded-2xl bg-warning-soft p-4"><p className="text-ink-800">Awaiting approval</p><p className="text-xl font-semibold text-[#8a5300] tabular">{pendingAstro}</p></div>
-            </div>
+            </div>}
           </div>
-        </Card>
+        </Card>}
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Card className="overflow-hidden">
+        {d.recentTransactions && <Card className="overflow-hidden">
           <div className="flex items-center justify-between p-6 pb-3">
             <h2 className="text-lg font-semibold text-ink-900">Recent transactions</h2>
             <Link href="/admin/transactions" className="text-sm font-semibold underline underline-offset-4">View all</Link>
@@ -206,9 +210,9 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
               ))}
             </tbody>
           </table>
-        </Card>
+        </Card>}
 
-        <Card className="p-6">
+        {d.topAstrologers && <Card className="p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink-900">Top astrologers</h2>
             <Link href="/admin/astrologers" className="text-sm font-semibold underline underline-offset-4">All</Link>
@@ -228,7 +232,7 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
               </li>
             ))}
           </ul>
-        </Card>
+        </Card>}
       </div>
     </>
   );

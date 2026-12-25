@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { AccountTitle } from '@/components/site/account-title';
-import { ButtonLink, Skeleton } from '@/components/ui';
+import { Skeleton } from '@/components/ui';
+import { BookNew } from './book-new';
+import { RequirePermission } from '@/components/session/require-permission';
 import { List } from './list';
 
 export const metadata: Metadata = { title: 'Consultations' };
@@ -12,8 +14,8 @@ export const instant = false;
 export default function ConsultationsPage() {
   return (
     <>
-      <AccountTitle title="Consultations" sub="Upcoming and past sessions." action={<ButtonLink href="/astrologers" size="sm">Book new</ButtonLink>} />
-      <Suspense fallback={<div className="space-y-3"><Skeleton className="h-28" /><Skeleton className="h-28" /></div>}><List /></Suspense>
+      <AccountTitle title="Consultations" sub="Upcoming and past sessions." action={<BookNew />} />
+      <Suspense fallback={<div className="space-y-3"><Skeleton className="h-28" /><Skeleton className="h-28" /></div>}><RequirePermission module="APP_CONSULTATIONS"><List /></RequirePermission></Suspense>
     </>
   );
 }

@@ -13,6 +13,7 @@ export function signAccessToken(ctx: AuthContext): string {
     userType: ctx.userType,
     roles: ctx.roles,
     permissions: ctx.permissions,
+    mfa: ctx.mfa,
   };
   return jwt.sign(claims, env.JWT_ACCESS_SECRET, {
     expiresIn: env.JWT_ACCESS_TTL as SignOptions['expiresIn'],
@@ -29,6 +30,7 @@ export function verifyAccessToken(token: string): AuthContext {
     userType: c.userType,
     roles: c.roles ?? [],
     permissions: c.permissions ?? [],
+    mfa: c.mfa === true,
   };
 }
 

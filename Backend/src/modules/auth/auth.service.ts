@@ -54,6 +54,7 @@ export async function issueTokens(
     userType: user.userType,
     roles,
     permissions,
+    mfa,
   });
   return { accessToken, refreshToken, expiresIn: env.JWT_ACCESS_TTL };
 }

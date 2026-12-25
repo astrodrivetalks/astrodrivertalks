@@ -7,6 +7,7 @@ import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { resources } from './resources.js';
 import { dashboardStats } from './dashboard.service.js';
+import { lookup } from './lookups.js';
 import { SupportTicketModel } from '../support/ticket.model.js';
 import { resetMfa } from '../auth/mfa.service.js';
 import { objectId } from '../../shared/utils/zod.js';
@@ -18,7 +19,12 @@ export const adminRouter = Router();
 adminRouter.use(authenticate, requireAdmin);
 
 adminRouter.get('/dashboard', requirePermission('DASHBOARD.READ'), asyncHandler(async (req, res) => {
-  res.json({ success: true, data: await dashboardStats(req.tenant!.id) });
+  res.json({ success: true, data: await dashboardStats(req.tenant!.id, (module) => req.auth!.userType === 'super_admin' || req.auth!.permissions.includes(`${module}.READ`)) });
+}));
+
+/** Pick lists for form fields that point at another module, e.g. the astrologer of a payout. */
+adminRouter.get('/lookups/:name', asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await lookup(req, String(req.params.name)) });
 }));
 
 adminRouter.post('/tickets/:id/messages', requirePermission('TICKETS.WRITE'), asyncHandler(async (req, res) => {

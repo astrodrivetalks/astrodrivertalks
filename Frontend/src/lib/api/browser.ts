@@ -19,7 +19,7 @@ export function invalidate() { version++; listeners.forEach((l) => l()); }
 
 // ---- session events: the SessionProvider listens --------------------------------------
 export const SESSION_EVENT = 'adt:session';
-const emitSession = (detail: 'changed' | 'expired') => window.dispatchEvent(new CustomEvent(SESSION_EVENT, { detail }));
+const emitSession = (detail: 'changed' | 'expired' | 'refresh') => window.dispatchEvent(new CustomEvent(SESSION_EVENT, { detail }));
 export const sessionChanged = () => emitSession('changed');
 
 // ---- tokens: the 15-minute access token in memory, the refresh token in localStorage ----------
@@ -96,6 +96,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, retried 
     if (res.status >= 500) throw new ApiError(503, 'API_ERROR', 'The server is having trouble right now. Please try again in a moment.');
     throw new ApiError(res.status, 'BAD_RESPONSE', 'Unexpected server response');
   }
+  // Refused: the role may have changed since the page loaded, so reload what this user may see.
+  if (res.status === 403 && !path.startsWith('/auth/')) emitSession('refresh');
   if (!body.success) throw new ApiError(res.status, body.error.code, body.error.message, body.error.details);
   return body.data;
 }

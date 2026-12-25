@@ -1,0 +1,47 @@
+import argon2 from 'argon2';
+import type { Request } from 'express';
+import type { Types } from 'mongoose';
+import { AppError } from '../../shared/errors/AppError.js';
+import { resolveRoles } from '../auth/auth.service.js';
+import { missingPermissions, upgradeLegacy } from '../roles/permission-catalog.js';
+import { RoleModel } from '../roles/role.model.js';
+import { nextCode } from './counter.model.js';
+import { UserModel } from './user.model.js';
+
+type Data = Record<string, unknown> & { password?: string; roleIds?: string[]; userType?: string };
+const isSuper = (req: Request) => req.auth!.userType === 'super_admin';
+
+/** Roles being added must belong to this business, and may not give more access than the person assigning them has. */
+async function assertCanAssign(req: Request, next: string[] = [], prev: string[] = []) {
+  const added = [...new Set(next)].filter((id) => !prev.includes(id));
+  if (!added.length) return;
+  const tenantIds = isSuper(req) ? [req.tenant!.id, null] : [req.tenant!.id];
+  const roles = await RoleModel.find({ _id: { $in: added }, tenantId: { $in: tenantIds } }, { code: 1, name: 1, app: 1, permissionCodes: 1 }).lean();
+  if (roles.length !== added.length) throw AppError.badRequest('Validation failed', { roleIds: ['One of the roles no longer exists'] });
+  if (isSuper(req)) return;
+  const tooHigh = roles.filter((r) => missingPermissions(req.auth!.permissions, upgradeLegacy(r)).length);
+  if (tooHigh.length) throw AppError.forbidden(`You can't assign a role with more access than you have: ${tooHigh.map((r) => r.name).join(', ')}`);
+}
+
+const withHash = async ({ password, ...rest }: Data) =>
+  (password ? { ...rest, passwordHash: await argon2.hash(password, { type: argon2.argon2id }) } : rest) as Record<string, unknown>;
+
+export async function beforeCreateUser(data: Data, req: Request) {
+  if (data.userType === 'super_admin' && !isSuper(req)) throw AppError.forbidden('Only a Super Admin can create Super Admins');
+  await assertCanAssign(req, data.roleIds);
+  return { ...(await withHash(data)), userCode: await nextCode(req.tenant!.id, 'user', 'USR'), authProvider: data.email ? 'email' : 'mobile' };
+}
+
+export async function beforeUpdateUser(data: Data, req: Request) {
+  const target = await UserModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id }, { tenantId: 1, userType: 1, roleIds: 1 }).lean();
+  if (!target) throw AppError.notFound('User not found');
+  if (!isSuper(req)) {
+    if (data.userType === 'super_admin') throw AppError.forbidden('Only a Super Admin can grant Super Admin');
+    if (target.userType === 'super_admin') throw AppError.forbidden('Only a Super Admin can change a Super Admin account');
+    // Changing the email or password of someone with more access would be a way to take over that access.
+    const { permissions } = await resolveRoles(target as { tenantId: Types.ObjectId; userType: string; roleIds: Types.ObjectId[] });
+    if (missingPermissions(req.auth!.permissions, permissions).length) throw AppError.forbidden("You can't change an account that has more access than you");
+  }
+  await assertCanAssign(req, data.roleIds, target.roleIds.map(String));
+  return withHash(data);
+}

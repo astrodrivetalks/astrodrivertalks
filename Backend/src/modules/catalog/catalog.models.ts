@@ -9,6 +9,9 @@ const astrologerSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: 'User' },
     code: String,
     displayName: { type: String, required: true, trim: true },
+    // Private contact details: left out of every query unless asked for, and only a Super Admin gets them (see resources.ts).
+    phone: { type: String, trim: true, select: false },
+    email: { type: String, trim: true, lowercase: true, select: false },
     slug: { type: String, required: true, lowercase: true, trim: true },
     photoUrl: String,
     headline: String,
