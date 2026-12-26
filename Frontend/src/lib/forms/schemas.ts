@@ -35,9 +35,9 @@ export const otpEnterSchema = (method: 'phone' | 'email', askName: boolean) => y
   phone: method === 'phone' ? t().required('Enter your mobile number.').test('digits', 'Enter a valid mobile number.', (v = '') => /^\d{6,14}$/.test(v.replace(/\D/g, '').replace(/^0+/, ''))) : t(),
   email: method === 'email' ? t().required('Enter your email.').matches(EMAIL, 'Enter a valid email address.') : t(),
 });
-export const otpCodeSchema = (needName: boolean, needCode: boolean) => yup.object({
+export const otpCodeSchema = (needName: boolean) => yup.object({
   name: needName ? t().required('Enter your name to create your account.').min(2, 'Enter your full name.').max(100) : t(),
-  code: needCode ? t().required('Enter the 6-digit code.').matches(/^\d{6}$/, 'The code has 6 digits.') : t(),
+  code: t().required('Enter the 6-digit code.').matches(/^\d{6}$/, 'The code has 6 digits.'),
 });
 
 export const mfaCodeSchema = yup.object({ code: t().required('Enter the 6-digit code.').matches(/^\d{6}$/, 'The code has 6 digits.') });

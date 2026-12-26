@@ -116,7 +116,7 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   }
 }
 
-// ---- OTP sign-in (email codes from the backend, phone codes and Google via Firebase) ----------
+// ---- OTP sign-in (email and phone codes from the backend, Google via Firebase) ----------
 
 export type OtpResult = { error?: string; needName?: boolean; resendIn?: number; devCode?: string; sent?: boolean; usePassword?: boolean };
 
@@ -131,9 +131,13 @@ function otpError(err: unknown): OtpResult {
   return { error: unreachable(err) };
 }
 
-export async function sendEmailCode(email: string): Promise<OtpResult> {
+export type OtpMethod = 'phone' | 'email';
+/** `destination` is an email address, or a mobile in E.164 format. */
+const otpTarget = (method: OtpMethod, destination: string) => (method === 'phone' ? { mobile: destination } : { email: destination });
+
+export async function sendCode(method: OtpMethod, destination: string): Promise<OtpResult> {
   try {
-    const r = await apiFetch<{ resendInSeconds: number; devCode?: string }>('/auth/otp/email/send', { method: 'POST', body: JSON.stringify({ email }) });
+    const r = await apiFetch<{ resendInSeconds: number; devCode?: string }>(`/auth/otp/${method}/send`, { method: 'POST', body: JSON.stringify(otpTarget(method, destination)) });
     return { sent: true, resendIn: r.resendInSeconds, devCode: r.devCode };
   } catch (err) {
     return otpError(err);
@@ -150,11 +154,11 @@ async function finishOtp(path: string, body: Record<string, unknown>, next: stri
   }
 }
 
-export async function verifyEmailCode(email: string, code: string, name: string | undefined, next: string) {
-  return finishOtp('/auth/otp/email/verify', { email, code, ...(name ? { name } : {}) }, next);
+export async function verifyCode(method: OtpMethod, destination: string, code: string, name: string | undefined, next: string) {
+  return finishOtp(`/auth/otp/${method}/verify`, { ...otpTarget(method, destination), code, ...(name ? { name } : {}) }, next);
 }
 
-/** Phone or Google, proven by a Firebase ID token. */
+/** Google, proven by a Firebase ID token. */
 export async function firebaseSignIn(idToken: string, name: string | undefined, next: string) {
   return finishOtp('/auth/firebase', { idToken, ...(name ? { name } : {}) }, next);
 }

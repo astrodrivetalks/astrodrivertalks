@@ -50,6 +50,7 @@ const AUTH: Record<string, { crud: Crud; verb: string }> = {
   '/auth/register': { crud: 'create', verb: 'register' },
   '/auth/login': { crud: 'create', verb: 'login' },
   '/auth/otp/email/verify': { crud: 'create', verb: 'login-email-code' },
+  '/auth/otp/phone/verify': { crud: 'create', verb: 'login-phone-code' },
   '/auth/firebase': { crud: 'create', verb: 'login-phone-or-google' },
   '/auth/mfa/verify': { crud: 'create', verb: 'login-authenticator' },
   '/auth/logout': { crud: 'delete', verb: 'logout' },

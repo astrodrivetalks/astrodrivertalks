@@ -1,10 +1,10 @@
 import { Schema, model } from 'mongoose';
 
-/** One-time codes sent by the platform (email). Phone codes are handled by Firebase. */
+/** One-time codes sent by the platform by email or SMS. */
 const otpSchema = new Schema(
   {
     tenantId: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
-    channel: { type: String, enum: ['email'], required: true },
+    channel: { type: String, enum: ['email', 'sms'], required: true },
     destination: { type: String, required: true, lowercase: true, trim: true },
     purpose: { type: String, enum: ['login'], default: 'login' },
     codeHash: { type: String, required: true }, // HMAC-SHA256, never the code itself

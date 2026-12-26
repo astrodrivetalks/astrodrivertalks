@@ -3,15 +3,49 @@ import { env, isProduction } from '../../config/environment.js';
 import { logger } from '../../config/logger.js';
 import { AppError } from '../errors/AppError.js';
 
-let transport: Transporter | undefined;
-export const isMailConfigured = () => Boolean(env.SMTP_URL);
+type Mail = { to: string; subject: string; text: string; html?: string };
 
-export async function sendMail(msg: { to: string; subject: string; text: string; html?: string }) {
-  if (!env.SMTP_URL) {
+let transport: Transporter | undefined;
+/** SendGrid is used when its key is set, otherwise SMTP. */
+export const mailDelivery = () => (env.SENDGRID_API_KEY ? 'sendgrid' : env.SMTP_URL ? 'smtp' : 'log');
+
+/** Splits "Name <address>" (or a bare address) into SendGrid's format. */
+function parseFrom(from: string) {
+  const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from);
+  return m ? { email: m[2]!.trim(), ...(m[1] ? { name: m[1] } : {}) } : { email: from.trim() };
+}
+
+async function sendWithSendGrid({ to, subject, text, html }: Mail) {
+  const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.SENDGRID_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      personalizations: [{ to: [{ email: to }] }],
+      from: parseFrom(env.MAIL_FROM),
+      subject,
+      content: [{ type: 'text/plain', value: text }, ...(html ? [{ type: 'text/html', value: html }] : [])],
+      tracking_settings: { click_tracking: { enable: false }, open_tracking: { enable: false } },
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.ok) return;
+  const body = (await res.json().catch(() => ({}))) as { errors?: { message?: string }[] };
+  throw new Error(`SendGrid ${res.status}: ${body.errors?.map((e) => e.message).join('; ') ?? 'unknown error'}`);
+}
+
+export async function sendMail(msg: Mail) {
+  const delivery = mailDelivery();
+  if (delivery === 'log') {
     if (isProduction) throw new AppError(503, 'MAIL_NOT_CONFIGURED', 'Email delivery is not configured');
-    logger.warn({ to: msg.to, subject: msg.subject }, 'SMTP_URL not set: email not sent (development)');
+    logger.warn('SENDGRID_API_KEY and SMTP_URL not set: email not sent (development)');
     return;
   }
-  transport ??= nodemailer.createTransport(env.SMTP_URL);
-  await transport.sendMail({ from: env.MAIL_FROM, ...msg });
+  try {
+    if (delivery === 'sendgrid') return await sendWithSendGrid(msg);
+    transport ??= nodemailer.createTransport(env.SMTP_URL);
+    await transport.sendMail({ from: env.MAIL_FROM, ...msg });
+  } catch (err) {
+    logger.error({ err: (err as Error).message, delivery }, 'Email could not be sent');
+    throw new AppError(502, 'MAIL_FAILED', 'We could not send the email. Please try again in a moment.');
+  }
 }

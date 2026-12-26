@@ -23,14 +23,23 @@ const schema = z.object({
   // lax works when site and API share a registrable domain. none is needed across sites (requires HTTPS).
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
 
-  // Firebase Admin (verifies phone OTP sign-ins). Service-account values from Firebase console.
+  // Firebase Admin (verifies Google sign-ins). Service-account values from Firebase console.
   FIREBASE_PROJECT_ID: z.string().optional(),
   FIREBASE_CLIENT_EMAIL: z.string().optional(),
   FIREBASE_PRIVATE_KEY: z.string().optional().transform((v) => v?.replace(/\\n/g, '\n')),
 
-  // Email OTP delivery. SMTP_URL e.g. smtps://user:pass@smtp.example.com:465
+  // Email delivery: SendGrid when its key is set, otherwise SMTP. SMTP_URL e.g. smtps://user:pass@smtp.example.com:465
+  SENDGRID_API_KEY: z.string().trim().optional().transform((v) => v || undefined),
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default('Astro Drive Talks <no-reply@astrodrivetalks.com>'),
+  // Phone OTP delivery (Twilio SMS)
+  TWILIO_ACCOUNT_SID: z.string().trim().optional().transform((v) => v || undefined),
+  TWILIO_API_KEY_SID: z.string().trim().optional().transform((v) => v || undefined),
+  TWILIO_API_KEY_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  /** The sender. Must be an SMS number that belongs to the Twilio account. */
+  TWILIO_PHONE_NUMBER: z.string().trim().optional().transform((v) => v || undefined).pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Must be in international format').optional()),
+  /** Country codes that may receive codes. Limits SMS fraud; keep in step with COUNTRIES in the sign-in form. */
+  SMS_COUNTRY_CODES: z.string().optional().transform((v) => (v?.trim() || '+91,+94,+65,+60,+971,+44,+1').split(',').map((s) => s.trim()).filter(Boolean)),
   OTP_HASH_SECRET: z.string().min(32).optional(),
   /** Encrypts authenticator secrets. Falls back to JWT_ACCESS_SECRET; changing whichever is used stops existing authenticators working. */
   MFA_ENCRYPTION_KEY: z.string().min(32).optional(),
@@ -45,7 +54,7 @@ const schema = z.object({
   /** Has the folders Astrologers, Customers and Organization. Keep it private: files are opened through the API. */
   SUPABASE_BUCKET: z.string().trim().optional().transform((v) => v || 'astrodrivetalksbucket'),
   OTP_TTL_MINUTES: z.coerce.number().int().min(2).max(30).default(10),
-  /** Development only: return email OTP codes in the API response so they can be tested without SMTP. */
+  /** Development only: return OTP codes in the API response so they can be tested without email or SMS delivery. */
   OTP_DEV_ECHO: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 }).transform((e) => {
   // Never show OTP codes in production. A leftover OTP_DEV_ECHO=true is switched off (with a warning)

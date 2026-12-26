@@ -41,6 +41,8 @@ export const emailOtpVerifySchema = z.object({
   name: optionalName,
   platform,
 });
+export const phoneOtpSendSchema = z.object({ mobile: e164 });
+export const phoneOtpVerifySchema = emailOtpVerifySchema.omit({ email: true }).extend({ mobile: e164 });
 /** An authenticator code (6 digits) or a recovery code (XXXXX-XXXXX). */
 export const mfaVerifySchema = z.object({
   challengeToken: z.string().min(32).max(200),

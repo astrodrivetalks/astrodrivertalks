@@ -14,7 +14,7 @@ export const isFirebaseWebConfigured = Boolean(config.apiKey && config.authDomai
 
 let auth: Auth | undefined;
 /**
- * Firebase is used only to send and check the SMS code. Its session is kept in memory and
+ * Firebase is used only for Google sign-in. Its session is kept in memory and
  * discarded: the app's own session (httpOnly cookies) is created by the backend.
  */
 export function firebaseAuth() {
