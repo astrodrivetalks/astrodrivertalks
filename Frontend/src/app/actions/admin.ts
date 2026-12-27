@@ -4,7 +4,7 @@
 import { ApiError } from '@/lib/api/errors';
 import { apiFetch, invalidate } from '@/lib/api/browser';
 import { go } from '@/lib/nav';
-import { getResource, isShown, type Field } from '@/lib/admin/resources';
+import { getResource, listHref, isShown, type Field } from '@/lib/admin/resources';
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string[]> };
 
@@ -72,8 +72,8 @@ async function submit(slug: string, path: string, method: 'POST' | 'PATCH', body
     }
   }
   invalidate();
-  // User Management returns to the tab of the astrologer or customer that was saved.
-  go(`/admin/${slug}?${slug === 'staff' && ['astrologer', 'customer'].includes(String(body.userType)) ? `userType=${body.userType}&` : ''}saved=1`);
+  // The astrologer form without an account doesn't send a type.
+  go(listHref(slug, body.userType ?? (path.includes('/astrologer') ? 'astrologer' : undefined), 'saved'));
   return {};
 }
 
@@ -100,9 +100,9 @@ export async function removeRecord(slug: string, id: string) {
   invalidate();
 }
 
-export async function deleteResource(slug: string, id: string) {
+export async function deleteResource(slug: string, id: string, userType?: unknown) {
   await removeRecord(slug, id);
-  go(`/admin/${slug}?deleted=1`);
+  go(listHref(slug, userType, 'deleted'));
 }
 
 export async function replyToTicket(id: string, _prev: FormState, fd: FormData): Promise<FormState> {

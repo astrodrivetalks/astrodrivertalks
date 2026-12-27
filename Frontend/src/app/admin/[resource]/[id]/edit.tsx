@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
-import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, type Field, type ResourceConfig } from '@/lib/admin/resources';
+import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, isShown, listHref, type Field, type ResourceConfig } from '@/lib/admin/resources';
 import { deleteQuestion, deleteResource, photoErrors, saveResource, saveUnlinkedAstrologer, type FormState } from '@/app/actions/admin';
 import { QueryView } from '@/components/session/query-view';
 import { toApiError } from '@/lib/api/browser';
@@ -28,7 +28,7 @@ function Summary({ r, record }: { r: ResourceConfig; record: Record<string, unkn
     <Card className="p-6">
       <h2 className="mb-4 text-sm font-semibold tracking-wide text-ink-600 uppercase">Details</h2>
       <dl className="space-y-3 text-sm">
-        {r.columns.map((c) => (
+        {r.columns.filter((c) => isShown(c, (k) => record[k])).map((c) => (
           <div key={c.key} className="flex items-start justify-between gap-4">
             <dt className="text-ink-600">{c.label}</dt>
             <dd className="text-right"><Cell row={record} col={c} /></dd>
@@ -110,14 +110,14 @@ function UnlinkedAstrologerView({ id }: { id: string }) {
   );
 }
 
-function DeleteCard({ r, id, name }: { r: ResourceConfig; id: string; name: string }) {
+function DeleteCard({ r, id, name, userType }: { r: ResourceConfig; id: string; name: string; userType?: unknown }) {
   const [error, setError] = useState<string>();
   return (
     <Card className="p-6">
       <h2 className="mb-2 text-sm font-semibold text-ink-900">Delete {r.singular.toLowerCase()}</h2>
       <p className="mb-4 text-sm text-ink-600">{r.api === 'users' ? 'This blocks sign-in and hides the account. It can be restored later.' : 'This permanently removes the record. It is recorded in the audit log.'}</p>
       {error && <div className="mb-3"><FormMessage error={error} /></div>}
-      <form action={async () => { if (!window.confirm(deleteQuestion(r.api, name))) return; setError(undefined); try { await deleteResource(r.slug, id); } catch (e) { setError(toApiError(e).message); } }}>
+      <form action={async () => { if (!window.confirm(deleteQuestion(r.api, name))) return; setError(undefined); try { await deleteResource(r.slug, id, userType); } catch (e) { setError(toApiError(e).message); } }}>
         <Button variant="danger" size="sm" type="submit"><Trash2 size={16} /> Delete</Button>
       </form>
     </Card>
@@ -137,7 +137,7 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
       <PageHeader
         title={title}
         description={r.singular}
-        crumbs={[{ label: 'Admin', href: '/admin' }, { label: r.label, href: `/admin/${r.slug}` }, { label: title }]}
+        crumbs={[{ label: 'Admin', href: '/admin' }, { label: r.label, href: listHref(r.slug, record.userType) }, { label: title }]}
         actions={record.status !== undefined ? <StatusBadge value={record.status} /> : undefined}
       />
       {replied && <div className="mb-4"><Alert tone="success">Reply sent to the customer.</Alert></div>}
@@ -149,7 +149,7 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
             <Card className="p-6 md:p-8">
               {hasPhoto && <div className="mb-6"><PhotoEditor path={`/admin/${isAccount ? 'users' : 'astrologers'}/${id}/photo`} name={title} photo={photo} hint="Shown in a circle next to the name. Saved straight away, without Save changes." /></div>}
               {/* The key reloads a form kept in memory once its record has changed, so old values can't overwrite newer ones. */}
-              <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={values} otherValues={otherValues(record)} action={action ?? saveResource.bind(null, r.slug, id, fields)} cancelHref={`/admin/${r.slug}${r.slug === 'staff' && record.userType === 'astrologer' ? '?userType=astrologer' : ''}`} isEdit refOptions={refOptions} />
+              <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={values} otherValues={otherValues(record)} action={action ?? saveResource.bind(null, r.slug, id, fields)} cancelHref={listHref(r.slug, record.userType)} isEdit refOptions={refOptions} />
             </Card>
           ) : (
             <Card className="p-6"><pre className="overflow-x-auto text-xs text-ink-800">{JSON.stringify(record, null, 2)}</pre></Card>
@@ -160,7 +160,7 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
           <Summary r={r} record={{ ...record, photoUrl: photo }} />
           {r.api === 'users' && !!record.mfaEnabledAt && user?.userType === 'super_admin' && <MfaReset userId={id} enabledAt={String(record.mfaEnabledAt)} />}
           {deletable && !!r.fields && !(r.api === 'users' && (record.status === 'deleted' || id === user?.id)) && (
-            <DeleteCard r={r} id={id} name={title} />
+            <DeleteCard r={r} id={id} name={title} userType={record.userType} />
           )}
         </div>
       </div>

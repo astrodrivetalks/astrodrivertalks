@@ -13,6 +13,7 @@ export interface Field {
   /** Not required while `field` has the value `equals`. */
   optionalWhen?: { field: string; equals: string };
   createOnly?: boolean;
+  hidden?: boolean; // not on screen, but its value is still saved
   superAdminOnly?: boolean; // the API also hides the value from everyone else
   clearable?: boolean; // saving it empty removes the value (other fields stay unchanged when left empty)
   wide?: boolean;
@@ -23,10 +24,12 @@ export interface Field {
   privateWhen?: { field: string; equals: string; help: string };
   section?: string; // fields with the same section are grouped under this heading
   fixedWhen?: { field: string; equals: string; code: string };
+  /** For refs on a new record: the option (by code) ticked at first for each value of `field`, and again when that value changes. */
+  defaultBy?: { field: string; codes: Record<string, string> };
   lookup?: 'customers' | 'astrologers' | 'astrologer-accounts' | 'roles'; // for ref/refs: /admin/lookups list to load options from
 }
 export type ColumnType = 'text' | 'strong' | 'money' | 'status' | 'date' | 'datetime' | 'boolean' | 'tags' | 'rating' | 'ref' | 'mono' | 'percent' | 'number' | 'person';
-export interface Column { key: string; label: string; type?: ColumnType; refLabel?: string; photoKey?: string; align?: 'right' } // photoKey: for a person, where their photo is (photoUrl by default)
+export interface Column { key: string; label: string; type?: ColumnType; refLabel?: string; photoKey?: string; align?: 'right'; showWhen?: Field['showWhen'] } // photoKey: for a person, where their photo is (photoUrl by default). showWhen: only on that tab, and in the details of those records
 export interface Filter { key: string; label: string; options: string[]; tabs?: boolean } // tabs: shown as tabs above the list instead of a dropdown
 export interface ResourceConfig {
   slug: string;
@@ -54,6 +57,11 @@ const PUBLISH = ['draft', 'in_review', 'published', 'archived'];
 const LANGS = ['en', 'ta', 'hi', 'te', 'ml', 'kn'];
 const SIGNS = ['MESHA', 'VRISHABHA', 'MITHUNA', 'KARKA', 'SIMHA', 'KANYA', 'TULA', 'VRISCHIKA', 'DHANUS', 'MAKARA', 'KUMBHA', 'MEENA'];
 const USER_STATUS = ['active', 'pending', 'suspended', 'deleted'];
+
+/** The role a new account starts with. Staff have several roles to choose from, and a Super Admin has full access without one. */
+const ACCOUNT_ROLES = { tenant_admin: 'TENANT_ADMIN', astrologer: 'ASTROLOGER', customer: 'CUSTOMER' };
+
+const ASTROLOGER_ONLY = { field: 'userType', equals: 'astrologer' };
 
 export const RESOURCES: ResourceConfig[] = [
   // ───────── Operations ─────────
@@ -430,16 +438,16 @@ export const RESOURCES: ResourceConfig[] = [
   // ───────── Access ─────────
   {
     slug: 'staff', api: 'users', listApi: 'user-directory', label: 'User Management', singular: 'Staff member', group: 'Access', icon: 'UserCog',
-    description: 'All accounts and astrologers in one list. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', 
+    description: 'Accounts and astrologers, by type. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', 
     searchPlaceholder: 'Search name, email, mobile, astrologer…',
     columns: [{ key: 'name', label: 'Name', type: 'person' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' },
-      { key: 'astrologer.displayName', label: 'Astrologer profile' }, { key: 'astrologer.specializations', label: 'Specializations', type: 'tags' }, { key: 'astrologer.status', label: 'Profile status', type: 'status' },
+      { key: 'astrologer.displayName', label: 'Astrologer profile', showWhen: ASTROLOGER_ONLY }, { key: 'astrologer.specializations', label: 'Specializations', type: 'tags', showWhen: ASTROLOGER_ONLY }, { key: 'astrologer.status', label: 'Profile status', type: 'status', showWhen: ASTROLOGER_ONLY },
       { key: 'status', label: 'Account', type: 'status' }, { key: 'lastLoginAt', label: 'Last login', type: 'datetime' }],
     filters: [{ key: 'userType', label: 'Type', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer', 'customer'], tabs: true }, { key: 'status', label: 'Account', options: [...USER_STATUS, 'no_account'] }],
     fields: [
       { name: 'name', label: 'Full name', type: 'text', required: true }, { name: 'email', label: 'Email', type: 'email', required: true, privateWhen: ASTROLOGER_CONTACT },
       { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…', privateWhen: ASTROLOGER_CONTACT }, { name: 'userType', label: 'Account type', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true },
-      { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, fixedWhen: { field: 'userType', equals: 'astrologer', code: 'ASTROLOGER' }, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
+      { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, fixedWhen: { field: 'userType', equals: 'astrologer', code: 'ASTROLOGER' }, defaultBy: { field: 'userType', codes: ACCOUNT_ROLES }, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
       { name: 'password', label: 'Password', type: 'password', help: 'At least 10 characters. Leave blank to keep the current password.' },
       { name: 'status', label: 'Account status', type: 'select', options: USER_STATUS },
     ],
@@ -532,9 +540,24 @@ export const RESOURCES: ResourceConfig[] = [
 export const GROUP_ORDER = ['Operations', 'Finance', 'Growth', 'Content', 'Access', 'Platform'];
 export const getResource = (slug: string) => RESOURCES.find((r) => r.slug === slug);
 
+/** The open tab of a list: the first one when `value` isn't a tab. */
+export const openTab = (f: Filter, value: unknown) => f.options.find((o) => o === value) ?? f.options[0]!;
+
+/** The values a `defaultBy` field starts with while its other field has this value. */
+export function defaultRefs(f: Field, options: { value: string; code?: string }[], by: unknown): string[] {
+  const code = f.defaultBy?.codes[String(by)];
+  return code ? options.filter((o) => o.code === code).map((o) => o.value) : [];
+}
+
+/** A module's list. User Management opens on the tab of the given account type. */
+export function listHref(slug: string, userType?: unknown, flag?: 'saved' | 'deleted') {
+  const q = new URLSearchParams({ ...(slug === 'staff' && userType ? { userType: String(userType) } : {}), ...(flag ? { [flag]: '1' } : {}) });
+  return `/admin/${slug}${q.size ? `?${q}` : ''}`;
+}
+
 /** The astrologer form as part of an account form: saved with the account, and using its email and mobile. */
 const ASTROLOGER_PROFILE: Field[] = getResource('astrologers')!.fields!.filter((f) => !['userId', 'email', 'phone'].includes(f.name))
-  .map((f) => ({ ...f, name: `astrologer.${f.name}`, section: 'Astrologer profile', showWhen: { field: 'userType', equals: 'astrologer' } }));
+  .map((f) => ({ ...f, name: `astrologer.${f.name}`, section: 'Astrologer profile', showWhen: ASTROLOGER_ONLY }));
 const ACCOUNT_AND_PROFILE = [...getResource('staff')!.fields!, ...ASTROLOGER_PROFILE];
 
 /** User Management also edits the astrologer profile, for people who may change astrologers. */
@@ -548,4 +571,4 @@ export const UNLINKED_ASTROLOGER_FIELDS: Field[] = ACCOUNT_AND_PROFILE.map((f) =
   if (f.name === 'password') return { ...f, help: 'Optional. At least 10 characters.' };
   return f;
 });
-export const isShown = (f: Field, valueOf: (field: string) => unknown) => !f.showWhen || valueOf(f.showWhen.field) === f.showWhen.equals;
+export const isShown = (f: Pick<Field, 'showWhen'>, valueOf: (field: string) => unknown) => !f.showWhen || valueOf(f.showWhen.field) === f.showWhen.equals;

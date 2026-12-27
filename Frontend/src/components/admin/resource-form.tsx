@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { FormikProvider, Form, setIn, useField, useFormikContext } from 'formik';
-import { isShown, type Field } from '@/lib/admin/resources';
+import { defaultRefs, isShown, type Field } from '@/lib/admin/resources';
 import type { FormState } from '@/app/actions/admin';
 import { useActionFormik } from '@/lib/forms/formik';
 import { yup } from '@/lib/forms/schemas';
@@ -145,7 +145,12 @@ export function ResourceForm({
   });
   // The API reports nested problems on the parent key (e.g. "rates"), so show those on each child field too.
   const serverError = (name: string) => Object.entries(state.fieldErrors ?? {}).find(([k]) => name === k || name.startsWith(`${k}.`))?.[1]?.join(' ');
-  const shown = showing(formik.values);
+  /** New records: choosing an account type also ticks its role, replacing the ones ticked for the previous type. */
+  const onPick = (name: string, value: string) => {
+    if (isEdit) return;
+    for (const f of visible) if (f.defaultBy?.field === name) formik.setFieldValue(f.name, defaultRefs(f, refOptions[f.name] ?? [], value));
+  };
+  const shown = showing(formik.values).filter((f) => !f.hidden);
   const sections = [...new Set(shown.map((f) => f.section))];
 
   return (
@@ -161,7 +166,7 @@ export function ResourceForm({
           <fieldset key={section ?? ''} disabled={readOnly} className={cx('min-w-0', section && 'border-t border-line pt-6')}>
             {section && <legend className="float-left mb-5 w-full text-lg font-semibold text-ink-900">{section}</legend>}
             <div className="clear-both grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
-              {shown.filter((f) => f.section === section).map((f) => <AdminField key={f.name} f={f} isEdit={isEdit} options={refOptions[f.name] ?? []} other={otherValues?.[f.name]} serverError={serverError(f.name)} />)}
+              {shown.filter((f) => f.section === section).map((f) => <AdminField key={f.name} f={f} isEdit={isEdit} options={refOptions[f.name] ?? []} other={otherValues?.[f.name]} serverError={serverError(f.name)} onPick={onPick} />)}
             </div>
           </fieldset>
         ))}
@@ -174,7 +179,7 @@ export function ResourceForm({
   );
 }
 
-function AdminField({ f, isEdit, options, other, serverError }: { f: Field; isEdit: boolean; options: Option[]; other?: string; serverError?: string }) {
+function AdminField({ f, isEdit, options, other, serverError, onPick }: { f: Field; isEdit: boolean; options: Option[]; other?: string; serverError?: string; onPick: (name: string, value: string) => void }) {
   const [field, , helpers] = useField(f.type === 'boolean' ? { name: f.name, type: 'checkbox' } : f.name);
   const { values, initialValues } = useFormikContext();
   const err = useFieldError(f.name) ?? serverError;
@@ -216,8 +221,8 @@ function AdminField({ f, isEdit, options, other, serverError }: { f: Field; isEd
       {f.type === 'textarea' ? (
         <textarea id={id} {...field} value={value} rows={4} placeholder={f.placeholder} {...a11y} className={inputCls} />
       ) : f.type === 'select' || f.type === 'ref' ? (
-        <select id={id} {...field} value={value} {...a11y} className={inputCls}>
-          <option value="">{isEdit && f.type === 'select' ? '— unchanged —' : 'Select…'}</option>
+        <select id={id} {...field} value={value} onChange={(e) => { field.onChange(e); onPick(f.name, e.target.value); }} {...a11y} className={inputCls}>
+          {!(f.required && f.options?.length === 1 && value) && <option value="">{isEdit && f.type === 'select' ? '— unchanged —' : 'Select…'}</option>}
           {f.type === 'select' ? f.options?.map((o) => <option key={o} value={o}>{humanize(o)}</option>) : options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       ) : f.type === 'refs' ? (

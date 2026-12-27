@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Eye, Pencil, Search, Trash2 } from 'lucide-react';
-import { getResource, type Filter, type ResourceConfig } from '@/lib/admin/resources';
+import { getResource, isShown, openTab, type Filter, type ResourceConfig } from '@/lib/admin/resources';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import { toApiError } from '@/lib/api/browser';
@@ -25,6 +25,7 @@ export function ResourceTable({ slug }: { slug: string }) {
   const r = getResource(slug)!;
   const search = useSearchParams();
   const params: SP = Object.fromEntries(search.entries());
+  for (const f of r.filters ?? []) if (f.tabs) params[f.key] = openTab(f, params[f.key]); // one tab is always open
   const qs = new URLSearchParams(r.fixedQuery);
   const page = Math.max(1, Number(params.page ?? 1));
   qs.set('page', String(page));
@@ -44,18 +45,17 @@ export function ResourceTable({ slug }: { slug: string }) {
 
 /** A filter as tabs. Changing tab keeps the search and other filters, and starts at page 1. */
 function FilterTabs({ f, slug, params }: { f: Filter; slug: string; params: SP }) {
-  const current = f.options.find((o) => o === params[f.key]) ?? '';
   const href = (value: string) => {
     const q = new URLSearchParams(Object.entries(params).filter(([k, v]) => typeof v === 'string' && v && ![f.key, 'page', 'saved', 'deleted'].includes(k)) as [string, string][]);
-    if (value) q.set(f.key, value);
-    return `/admin/${slug}${q.size ? `?${q}` : ''}`;
+    q.set(f.key, value);
+    return `/admin/${slug}?${q}`;
   };
   return (
     <nav aria-label={f.label} className="mb-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1">
-      {['', ...f.options].map((o) => (
-        <Link key={o} href={href(o)} aria-current={o === current ? 'page' : undefined}
-          className={cx('rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap', o === current ? 'bg-ink-900 text-white' : 'text-ink-600 hover:bg-fundo hover:text-ink-900')}>
-          {o ? humanize(o) : 'All'}
+      {f.options.map((o) => (
+        <Link key={o} href={href(o)} aria-current={o === params[f.key] ? 'page' : undefined}
+          className={cx('rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap', o === params[f.key] ? 'bg-ink-900 text-white' : 'text-ink-600 hover:bg-fundo hover:text-ink-900')}>
+          {humanize(o)}
         </Link>
       ))}
     </nav>
@@ -101,6 +101,7 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
     return `/admin/${r.slug}?${q}`;
   };
   const canOpen = r.canEdit !== false;
+  const columns = r.columns.filter((c) => isShown(c, (k) => params[k]));
   const tabs = (r.filters ?? []).filter((f) => f.tabs && params[f.key]).map((f) => [f.key, String(params[f.key])]);
   const clearHref = `/admin/${r.slug}${tabs.length ? `?${new URLSearchParams(tabs)}` : ''}`; // stays on the open tab
   // User Management also lists astrologers without an account. They open the same form, by the id of their profile.
@@ -146,7 +147,7 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line bg-fundo/60 text-left">
-                  {r.columns.map((c) => (
+                  {columns.map((c) => (
                     <th key={c.key} scope="col" className={`px-4 py-3 text-xs font-semibold tracking-wide text-ink-600 uppercase ${c.align === 'right' ? 'text-right' : ''}`}>{c.label}</th>
                   ))}
                   {canOpen && <th scope="col" className="px-4 py-3 text-right text-xs font-semibold tracking-wide text-ink-600 uppercase">Actions</th>}
@@ -155,7 +156,7 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
               <tbody>
                 {data.items.map((row) => (
                   <tr key={String(row._id)} className="group border-b border-line last:border-0 hover:bg-primary-50/60">
-                    {r.columns.map((c, i) => (
+                    {columns.map((c, i) => (
                       <td key={c.key} className={`px-4 py-3 align-middle ${c.align === 'right' ? 'text-right' : ''}`}>
                         {i === 0 && canOpen ? <Link href={open(row)} className="hover:underline"><Cell row={row} col={c} /></Link> : <Cell row={row} col={c} />}
                       </td>
