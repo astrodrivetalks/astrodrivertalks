@@ -151,12 +151,27 @@ export async function verifyEmailOtp(tenantId: Types.ObjectId, email: string, co
 
 // ---- Phone OTP and Google (Firebase) -------------------------------------------------
 
+/** Names the wrong server setting (never its value) when a token failed because of our configuration, not the user. */
+export function firebaseSetupProblem(err: unknown): string | undefined {
+  const { code = '', message = '' } = err as { code?: string; message?: string };
+  if (/incorrect "aud"/.test(message)) return 'FIREBASE_PROJECT_ID is not the project the website uses.';
+  if (/parse private key/i.test(message)) return 'FIREBASE_PRIVATE_KEY is not a complete key.';
+  if (code === 'app/invalid-credential' || code === 'auth/invalid-credential') return 'Firebase refused FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY.';
+  if (code === 'auth/insufficient-permission') return 'the Firebase service account lacks permission.';
+  return undefined;
+}
+
 export async function firebaseSignIn(tenantId: Types.ObjectId, idToken: string, name: string | undefined, meta: ClientMeta) {
   if (!isFirebaseConfigured()) throw new AppError(503, 'FIREBASE_NOT_CONFIGURED', 'Phone and Google sign-in are not configured');
   let decoded: DecodedIdToken;
   try {
     decoded = await (await firebaseAuth()).verifyIdToken(idToken, true);
   } catch (err) {
+    const problem = firebaseSetupProblem(err);
+    if (problem) {
+      logger.error({ err: (err as Error).message }, 'Firebase settings are wrong');
+      throw new AppError(503, 'FIREBASE_MISCONFIGURED', `Phone and Google sign-in are not set up correctly on the server: ${problem}`);
+    }
     logger.info({ err: (err as Error).message }, 'Firebase token rejected');
     throw AppError.unauthorized('Verification failed or expired. Please try again.');
   }

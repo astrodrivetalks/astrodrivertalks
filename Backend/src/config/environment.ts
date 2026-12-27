@@ -28,7 +28,7 @@ const schema = z.object({
   GOOGLE_APPLICATION_CREDENTIALS: z.string().trim().optional().transform((v) => v || undefined),
   FIREBASE_PROJECT_ID: z.string().optional(),
   FIREBASE_CLIENT_EMAIL: z.string().optional(),
-  FIREBASE_PRIVATE_KEY: z.string().optional().transform((v) => v?.replace(/\\n/g, '\n')),
+  FIREBASE_PRIVATE_KEY: z.string().optional().transform((v) => v?.trim().replace(/^(["'])([\s\S]*)\1$/, '$2').replace(/\\n/g, '\n')), // hosts keep quotes that were pasted with the key
 
   // Email delivery: SMTP when SMTP_URL is set, otherwise SendGrid. SMTP_URL e.g. smtps://user:pass@smtp.example.com:465
   SENDGRID_API_KEY: z.string().trim().optional().transform((v) => v || undefined),
