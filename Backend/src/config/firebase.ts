@@ -31,7 +31,7 @@ let auth: Promise<Auth> | undefined;
  */
 export function firebaseAuth(): Promise<Auth> {
   auth ??= (async () => {
-    const [{ cert, getApps, initializeApp }, { getAuth }] = await Promise.all([import('firebase-admin/app'), import('firebase-admin/auth')]);
+    const { cert, getApps, initializeApp, getAuth } = await import('../vendor/firebase-admin.js');
     const app = getApps()[0] ?? initializeApp({ credential: cert(serviceAccount()) });
     return getAuth(app);
   })().catch((err) => { auth = undefined; throw err; });
