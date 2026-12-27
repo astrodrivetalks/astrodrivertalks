@@ -4,7 +4,6 @@ import * as mfaService from './mfa.service.js';
 import * as otpService from './otp.service.js';
 import { isFirebaseConfigured } from '../../config/firebase.js';
 import { mailDelivery } from '../../shared/mail/mailer.js';
-import { isSmsConfigured } from '../../shared/sms/sms.js';
 import { UserModel } from '../users/user.model.js';
 import { maskContact } from '../audit/audit.diff.js';
 import { AppError } from '../../shared/errors/AppError.js';
@@ -74,23 +73,13 @@ export async function me(req: Request, res: Response) {
 }
 
 export async function sendEmailOtp(req: Request, res: Response) {
-  res.json({ success: true, data: await otpService.sendOtp(req.tenant!.id, { channel: 'email', destination: req.body.email }, req.ip) });
+  res.json({ success: true, data: await otpService.sendEmailOtp(req.tenant!.id, req.body.email, req.ip) });
 }
 
 export async function verifyEmailOtp(req: Request, res: Response) {
   const { email, code, name } = req.body;
   req.audit = { label: maskContact(email) };
-  sendSignIn(req, res, await otpService.verifyOtp(req.tenant!.id, { channel: 'email', destination: email }, code, name, meta(req)));
-}
-
-export async function sendPhoneOtp(req: Request, res: Response) {
-  res.json({ success: true, data: await otpService.sendOtp(req.tenant!.id, { channel: 'sms', destination: req.body.mobile }, req.ip) });
-}
-
-export async function verifyPhoneOtp(req: Request, res: Response) {
-  const { mobile, code, name } = req.body;
-  req.audit = { label: maskContact(mobile) };
-  sendSignIn(req, res, await otpService.verifyOtp(req.tenant!.id, { channel: 'sms', destination: mobile }, code, name, meta(req)));
+  sendSignIn(req, res, await otpService.verifyEmailOtp(req.tenant!.id, email, code, name, meta(req)));
 }
 
 export async function firebaseSignIn(req: Request, res: Response) {
@@ -105,5 +94,5 @@ export async function verifyMfa(req: Request, res: Response) {
 }
 
 export function otpConfig(_req: Request, res: Response) {
-  res.json({ success: true, data: { phone: isSmsConfigured(), google: isFirebaseConfigured(), email: true, emailDelivery: mailDelivery() } });
+  res.json({ success: true, data: { phone: isFirebaseConfigured(), email: true, emailDelivery: mailDelivery() } });
 }

@@ -116,9 +116,9 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   }
 }
 
-// ---- OTP sign-in (email and phone codes from the backend, Google via Firebase) ----------
+// ---- OTP sign-in (email codes from the backend, phone codes and Google via Firebase) ----------
 
-export type OtpResult = { error?: string; needName?: boolean; resendIn?: number; devCode?: string; sent?: boolean; usePassword?: boolean };
+export type OtpResult = { error?: string; needName?: boolean; resendIn?: number; devCode?: string; /** Development only: false when the email could not be sent. */ delivered?: boolean; sent?: boolean; /** A code went out less than a minute ago and can still be entered. */ alreadySent?: boolean; usePassword?: boolean };
 
 function otpError(err: unknown): OtpResult {
   if (err instanceof ApiError) {
@@ -126,19 +126,15 @@ function otpError(err: unknown): OtpResult {
     if (err.code === 'PASSWORD_REQUIRED') return { error: err.message, usePassword: true };
     const retry = (err.details as { retryAfter?: number } | undefined)?.retryAfter;
     if (err.status === 400 && err.code === 'BAD_REQUEST') return { error: Object.values(err.details ?? {})[0]?.[0] ?? err.message };
-    return { error: err.message, ...(retry ? { resendIn: retry } : {}) };
+    return { error: err.message, ...(retry ? { resendIn: retry } : {}), ...(err.code === 'OTP_COOLDOWN' ? { alreadySent: true } : {}) };
   }
   return { error: unreachable(err) };
 }
 
-export type OtpMethod = 'phone' | 'email';
-/** `destination` is an email address, or a mobile in E.164 format. */
-const otpTarget = (method: OtpMethod, destination: string) => (method === 'phone' ? { mobile: destination } : { email: destination });
-
-export async function sendCode(method: OtpMethod, destination: string): Promise<OtpResult> {
+export async function sendEmailCode(email: string): Promise<OtpResult> {
   try {
-    const r = await apiFetch<{ resendInSeconds: number; devCode?: string }>(`/auth/otp/${method}/send`, { method: 'POST', body: JSON.stringify(otpTarget(method, destination)) });
-    return { sent: true, resendIn: r.resendInSeconds, devCode: r.devCode };
+    const r = await apiFetch<{ resendInSeconds: number; devCode?: string; delivered?: boolean }>('/auth/otp/email/send', { method: 'POST', body: JSON.stringify({ email }) });
+    return { sent: true, resendIn: r.resendInSeconds, devCode: r.devCode, delivered: r.delivered };
   } catch (err) {
     return otpError(err);
   }
@@ -154,11 +150,11 @@ async function finishOtp(path: string, body: Record<string, unknown>, next: stri
   }
 }
 
-export async function verifyCode(method: OtpMethod, destination: string, code: string, name: string | undefined, next: string) {
-  return finishOtp(`/auth/otp/${method}/verify`, { ...otpTarget(method, destination), code, ...(name ? { name } : {}) }, next);
+export async function verifyEmailCode(email: string, code: string, name: string | undefined, next: string) {
+  return finishOtp('/auth/otp/email/verify', { email, code, ...(name ? { name } : {}) }, next);
 }
 
-/** Google, proven by a Firebase ID token. */
+/** Phone or Google, proven by a Firebase ID token. */
 export async function firebaseSignIn(idToken: string, name: string | undefined, next: string) {
   return finishOtp('/auth/firebase', { idToken, ...(name ? { name } : {}) }, next);
 }

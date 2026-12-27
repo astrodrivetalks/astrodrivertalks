@@ -6,8 +6,8 @@ import { AppError } from '../errors/AppError.js';
 type Mail = { to: string; subject: string; text: string; html?: string };
 
 let transport: Transporter | undefined;
-/** SendGrid is used when its key is set, otherwise SMTP. */
-export const mailDelivery = () => (env.SENDGRID_API_KEY ? 'sendgrid' : env.SMTP_URL ? 'smtp' : 'log');
+/** SMTP is used when SMTP_URL is set, otherwise SendGrid. */
+export const mailDelivery = () => (env.SMTP_URL ? 'smtp' : env.SENDGRID_API_KEY ? 'sendgrid' : 'log');
 
 /** Splits "Name <address>" (or a bare address) into SendGrid's format. */
 function parseFrom(from: string) {
