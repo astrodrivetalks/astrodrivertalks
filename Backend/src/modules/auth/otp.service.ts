@@ -82,6 +82,17 @@ async function signInVerified(
 
 // ---- Email OTP --------------------------------------------------------------
 
+const codeEmailHtml = (code: string) => `
+<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:560px;margin:auto;background:#ffffff;border:1px solid #e8d5be;border-radius:14px;overflow:hidden">
+  <div style="padding:20px 24px;border-bottom:2px solid #f5ede0"><h1 style="margin:0;color:#3a2a18;font-size:20px">Astro Drive Talks</h1></div>
+  <div style="padding:32px 24px;text-align:center">
+    <p style="margin:0 0 16px;font-size:15px;color:#3a2a18">Here is your sign-in code:</p>
+    <div style="display:inline-block;background:#fef3c7;border:2px dashed #fbbf24;color:#b45309;font-size:32px;font-weight:800;letter-spacing:6px;padding:12px 24px;border-radius:12px;margin-bottom:24px">${code}</div>
+    <p style="margin:0;font-size:13px;color:#8d7356">This code expires in ${env.OTP_TTL_MINUTES} minutes. Please do not share it with anyone.</p>
+  </div>
+  <div style="background:#faf5ee;padding:16px 24px;border-top:1px solid #efe0cc"><p style="margin:0;font-size:11px;color:#8d7356">If you didn't request it, you can ignore this email.</p></div>
+</div>`;
+
 export async function sendEmailOtp(tenantId: Types.ObjectId, email: string, ip?: string) {
   const since = new Date(Date.now() - 3600_000);
   const recent = await OtpChallengeModel.find({ tenantId, channel: 'email', destination: email, undelivered: { $ne: true }, createdAt: { $gt: since } }, { createdAt: 1 })
@@ -99,8 +110,8 @@ export async function sendEmailOtp(tenantId: Types.ObjectId, email: string, ip?:
     await sendMail({
       to: email,
       subject: `${code} is your Astro Drive Talks code`,
-      text: `Your sign-in code is ${code}. It expires in ${env.OTP_TTL_MINUTES} minutes. If you didn't request it, ignore this email.`,
-      html: `<p>Your sign-in code is</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in ${env.OTP_TTL_MINUTES} minutes. If you didn't request it, you can ignore this email.</p>`,
+      text: `Your sign-in code is ${code}. It expires in ${env.OTP_TTL_MINUTES} minutes. Please do not share it with anyone. If you didn't request it, ignore this email.`,
+      html: codeEmailHtml(code),
     });
   } catch (err) {
     if (!env.OTP_DEV_ECHO) {

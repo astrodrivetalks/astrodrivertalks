@@ -11,10 +11,12 @@ import { Field, FormMessage } from '@/components/ui/form';
 import { TextField, useFieldError } from '@/components/ui/formik-fields';
 import { otpCodeSchema, otpEnterSchema } from '@/lib/forms/schemas';
 
+const CODE_LENGTH = 6;
 type Method = 'phone' | 'email';
+/** `digits`: how long a mobile number is without the country code. */
 const COUNTRIES = [
-  { code: '+91', label: '🇮🇳 +91' }, { code: '+94', label: '🇱🇰 +94' }, { code: '+65', label: '🇸🇬 +65' },
-  { code: '+60', label: '🇲🇾 +60' }, { code: '+971', label: '🇦🇪 +971' }, { code: '+44', label: '🇬🇧 +44' }, { code: '+1', label: '🇺🇸 +1' },
+  { code: '+91', label: '🇮🇳 +91', digits: [10] }, { code: '+94', label: '🇱🇰 +94', digits: [9] }, { code: '+65', label: '🇸🇬 +65', digits: [8] },
+  { code: '+60', label: '🇲🇾 +60', digits: [9, 10] }, { code: '+971', label: '🇦🇪 +971', digits: [9] }, { code: '+44', label: '🇬🇧 +44', digits: [10] }, { code: '+1', label: '🇺🇸 +1', digits: [10] },
 ];
 
 const FIREBASE_ERRORS: Record<string, string> = {
@@ -66,13 +68,15 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
     onSubmit: () => { if (step === 'enter') send(); else verify(); },
   });
   const { name, country, phone, email, code } = formik.values;
-  const setCode = (v: string) => formik.setFieldValue('code', v);
+  /** Empties the code boxes without flagging them as missing. */
+  const clearCode = () => { formik.setFieldValue('code', '', false); formik.setTouched({}, false); formik.setErrors({}); };
 
-  const e164 = `${country}${phone.replace(/\D/g, '').replace(/^0+/, '')}`;
+  const national = phone.replace(/\D/g, '').replace(/^0+/, '');
+  const e164 = `${country}${national}`;
   const destination = method === 'phone' ? e164 : email.trim().toLowerCase();
 
   function reset(to: Method = method) {
-    setMethod(to); setStep('enter'); setCode(''); formik.setTouched({}); formik.setErrors({}); setError(undefined); setDevCode(undefined); setUndelivered(false); setResendIn(0);
+    setMethod(to); setStep('enter'); clearCode(); setError(undefined); setDevCode(undefined); setUndelivered(false); setResendIn(0);
     setNeedName(askName); setPhoneVerified(false); confirmation.current = null; idToken.current = null;
   }
 
@@ -97,18 +101,19 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
     if (method === 'email') {
       start(async () => {
         const r = await sendEmailCode(destination);
-        if (r.sent) { setCode(''); formik.setTouched({}); setStep('code'); setDevCode(r.devCode); setUndelivered(r.delivered === false); setResendIn(r.resendIn ?? 60); }
+        if (r.sent) { clearCode(); setStep('code'); setDevCode(r.devCode); setUndelivered(r.delivered === false); setResendIn(r.resendIn ?? 60); }
         // Asked again too soon (Change, or a page reload): enter the code that was just sent instead of being stuck.
-        else if (r.alreadySent && step === 'enter') { formik.setTouched({}); setStep('code'); setResendIn(r.resendIn ?? 60); }
+        else if (r.alreadySent && step === 'enter') { clearCode(); setStep('code'); setResendIn(r.resendIn ?? 60); }
         else apply(r);
       });
       return;
     }
-    if (!/^\+[1-9]\d{7,14}$/.test(e164)) return formik.setFieldError('phone', 'Enter a valid mobile number.');
+    const { digits } = COUNTRIES.find((c) => c.code === country)!;
+    if (!digits.includes(national.length)) return formik.setFieldError('phone', `Enter a ${digits.join(' or ')}-digit mobile number.`);
     start(async () => {
       try {
         confirmation.current = await signInWithPhoneNumber(firebaseAuth(), e164, getVerifier());
-        setStep('code'); setResendIn(60); formik.setTouched({});
+        clearCode(); setStep('code'); setResendIn(60);
       } catch (e) {
         verifier.current?.clear(); verifier.current = null; // a fresh reCAPTCHA for the next try
         console.warn('Phone code not sent:', (e as { code?: string })?.code ?? e);
@@ -171,17 +176,13 @@ export function OtpSignIn({ next = '', askName = false }: { next?: string; askNa
                 {undelivered ? 'The message could not be delivered to' : 'We sent a 6-digit code to'} <span className="font-semibold text-ink-900">{destination}</span>.{' '}
                 <button type="button" onClick={() => reset()} className="font-semibold text-ink-900 underline underline-offset-4">Change</button>
               </p>
-              {!phoneVerified && (
-                <TextField name="code" id="otp-code" label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  inputClassName="text-center font-ui text-2xl tracking-[0.5em] tabular" />
-              )}
+              {!phoneVerified && <CodeBoxes />}
               {devCode && <p className="rounded-xl bg-primary-100 px-3.5 py-2.5 text-sm text-ink-900">Development mode: your code is <strong className="tabular">{devCode}</strong>{undelivered && '. The API log shows why delivery failed.'}</p>}
             </>
           )}
 
           <FormMessage error={error} />
-          <Button type="submit" disabled={pending} className="w-full">
+          <Button type="submit" disabled={pending || (step === 'code' && !phoneVerified && code.length < CODE_LENGTH)} className="w-full">
             {pending ? 'Please wait…' : step === 'enter' ? 'Send code' : needName && !askName ? 'Create account' : 'Verify and continue'}
           </Button>
           {step === 'code' && !phoneVerified && (
@@ -225,5 +226,45 @@ function FormikPhone({ invalid }: { invalid: boolean }) {
   return (
     <input id="otp-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" {...field}
       aria-invalid={invalid} aria-describedby={invalid ? 'otp-phone-error' : undefined} className={cx(fieldBase, 'min-w-0 flex-1 aria-[invalid=true]:border-danger')} />
+  );
+}
+
+/** One box per digit. Pasting or autofilling the whole code fills every box. */
+function CodeBoxes() {
+  const [{ value: code }, { error, touched }, { setValue }] = useField<string>('code');
+  const boxes = useRef<(HTMLInputElement | null)[]>([]);
+  const shown = touched ? error : undefined;
+
+  function change(index: number, raw: string) {
+    let typed = raw.replace(/\D/g, '');
+    const at = Math.min(index, code.length); // digits stay in order, without gaps
+    if (!typed) {
+      if (!raw) setValue(code.slice(0, index) + code.slice(index + 1));
+      return;
+    }
+    if (typed.length >= CODE_LENGTH) {
+      setValue(typed.slice(0, CODE_LENGTH));
+      boxes.current[CODE_LENGTH - 1]?.focus();
+      return;
+    }
+    // Typing in a filled box replaces its digit.
+    if (typed.length === 2 && code[index]) typed = typed[0] === code[index] ? typed[1]! : typed[0]!;
+    setValue((code.slice(0, at) + typed + code.slice(at + typed.length)).slice(0, CODE_LENGTH));
+    boxes.current[Math.min(at + typed.length, CODE_LENGTH - 1)]?.focus();
+  }
+
+  return (
+    <Field id="otp-code" label="Enter the 6-digit code" error={shown}>
+      <div className="mt-1.5 flex justify-center gap-1.5 sm:gap-2">
+        {Array.from({ length: CODE_LENGTH }, (_, i) => (
+          <input key={i} ref={(el) => { boxes.current[i] = el; }} id={i === 0 ? 'otp-code' : `otp-code-${i + 1}`}
+            type="text" inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} autoFocus={i === 0}
+            aria-label={`Digit ${i + 1} of ${CODE_LENGTH}`} aria-invalid={!!shown} aria-describedby={shown ? 'otp-code-error' : undefined}
+            value={code[i] ?? ''} onFocus={(e) => e.target.select()} onChange={(e) => change(i, e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Backspace' && !code[i] && i > 0) boxes.current[i - 1]?.focus(); }}
+            className="h-14 w-full min-w-0 max-w-12 rounded-xl border border-line bg-surface text-center font-ui text-2xl text-ink-900 tabular focus:border-ink-900 focus:ring-2 focus:ring-primary-300 focus:outline-none aria-[invalid=true]:border-danger" />
+        ))}
+      </div>
+    </Field>
   );
 }

@@ -47,7 +47,7 @@ const schema = z.object({
   SUPABASE_SECRET_KEY: z.string().trim().optional().transform((v) => v || undefined),
   /** Has the folders Astrologers, Customers and Organization. Keep it private: files are opened through the API. */
   SUPABASE_BUCKET: z.string().trim().optional().transform((v) => v || 'astrodrivetalksbucket'),
-  OTP_TTL_MINUTES: z.coerce.number().int().min(2).max(30).default(10),
+  OTP_TTL_MINUTES: z.coerce.number().int().min(2).max(30).default(5),
   /** Development only: return email OTP codes in the API response so they can be tested without email delivery. */
   OTP_DEV_ECHO: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 }).transform((e) => {
