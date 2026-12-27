@@ -157,6 +157,7 @@ export function firebaseSetupProblem(err: unknown): string | undefined {
   if (/incorrect "aud"/.test(message)) return 'FIREBASE_PROJECT_ID is not the project the website uses.';
   if (/parse private key/i.test(message)) return 'FIREBASE_PRIVATE_KEY is not a complete key.';
   if (code === 'app/invalid-credential' || code === 'auth/invalid-credential') return 'Firebase refused FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY.';
+  if (code.startsWith('ERR_') || code === 'MODULE_NOT_FOUND') return `the Firebase library could not be loaded (${code}).`;
   if (code === 'auth/insufficient-permission') return 'the Firebase service account lacks permission.';
   return undefined;
 }
