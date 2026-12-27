@@ -11,7 +11,7 @@ import type { BirthProfile } from '@/lib/account/types';
 import { Alert, Badge, ButtonLink, Card, EmptyState, Skeleton } from '@/components/ui';
 import { formatDate, humanize } from '@/lib/format';
 
-const LIST_SKELETON = <div className="grid gap-4 md:grid-cols-2"><Skeleton className="h-36" /><Skeleton className="h-36" /></div>;
+const LIST_SKELETON = <div className="grid grid-cols-1 gap-4 md:grid-cols-2"><Skeleton className="h-36" /><Skeleton className="h-36" /></div>;
 
 export function List() {
   const params = useSearchParams();
@@ -26,7 +26,7 @@ function Body({ d, sp }: { d: Paged<BirthProfile>; sp: { saved?: string; deleted
       {sp.saved && <div className="mb-5"><Alert tone="success">Birth profile saved.</Alert></div>}
       {sp.deleted && <div className="mb-5"><Alert tone="info">Birth profile deleted.</Alert></div>}
       {d.items.length ? (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {d.items.map((p) => (
             <Link key={p._id} href={`/account/profiles/${p._id}`} className="group rounded-[var(--radius-card)] border border-line bg-surface p-5 hover:border-ink-900/25">
               <div className="flex items-start justify-between gap-3">

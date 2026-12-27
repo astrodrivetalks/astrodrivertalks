@@ -55,7 +55,7 @@ function FilterTabs({ f, slug, params }: { f: Filter; slug: string; params: SP }
     <nav aria-label={f.label} className="mb-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1">
       {f.options.map((o) => (
         <Link key={o} href={href(o)} aria-current={o === params[f.key] ? 'page' : undefined}
-          className={cx('rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap', o === params[f.key] ? 'bg-ink-900 text-white' : 'text-ink-600 hover:bg-fundo hover:text-ink-900')}>
+          className={cx('shrink-0 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap', o === params[f.key] ? 'bg-ink-900 text-white' : 'text-ink-600 hover:bg-fundo hover:text-ink-900')}>
           {humanize(o)}
         </Link>
       ))}
@@ -119,9 +119,9 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
       {!notice && (params.saved || params.deleted) && (
         <div className="mb-4"><Alert tone="success">{params.saved ? `${r.singular} saved.` : `${r.singular} deleted.`}</Alert></div>
       )}
-      <Card className="overflow-hidden">
+      <Card className="@container overflow-hidden">
         <form className="flex flex-wrap items-center gap-3 border-b border-line p-4" role="search">
-          <div className="relative min-w-60 flex-1">
+          <div className="relative min-w-0 flex-1 basis-full sm:basis-60">
             <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-600" />
             <input name="q" defaultValue={typeof params.q === 'string' ? params.q : ''} placeholder={r.searchPlaceholder ?? `Search ${r.label.toLowerCase()}…`} aria-label="Search"
               className="h-10 w-full rounded-full border border-line bg-fundo pr-4 pl-10 text-sm focus:border-ink-900 focus:bg-surface focus:outline-none" />
@@ -129,7 +129,7 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
           {tabs.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           {r.filters?.filter((f) => !f.tabs).map((f) => (
             <select key={f.key} name={f.key} defaultValue={typeof params[f.key] === 'string' ? (params[f.key] as string) : ''} aria-label={f.label}
-              className="h-10 rounded-full border border-line bg-surface px-4 text-sm text-ink-800 focus:border-ink-900 focus:outline-none">
+              className="h-10 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-sm text-ink-800 sm:flex-none focus:border-ink-900 focus:outline-none">
               <option value="">{f.label}: all</option>
               {f.options.map((o) => <option key={o} value={o}>{humanize(o)}</option>)}
             </select>
@@ -144,7 +144,29 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
           <EmptyState title={`No ${r.label.toLowerCase()} found`} description="Try a different search or filter."
             action={<NewButton slug={r.slug} size="sm" />} />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Cards where the table wouldn't fit: phones, and tablets in portrait. */}
+          <ul className="grid grid-cols-1 gap-3 p-3 @lg:grid-cols-2 @3xl:hidden">
+            {data.items.map((row) => (
+              <li key={String(row._id)} className="flex min-w-0 flex-col rounded-2xl border border-line p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 break-words">
+                    {canOpen ? <Link href={open(row)} className="hover:underline"><Cell row={row} col={columns[0]!} /></Link> : <Cell row={row} col={columns[0]!} />}
+                  </div>
+                  {canOpen && <div className="-mt-1 -mr-2 shrink-0"><RowActions r={r} row={row} href={open(row)} onDeleted={onDeleted} onError={(text) => setNotice({ tone: 'danger', text })} /></div>}
+                </div>
+                <dl className="mt-3 space-y-2 border-t border-line pt-3 text-sm">
+                  {columns.slice(1).map((c) => (
+                    <div key={c.key} className="flex items-start justify-between gap-4">
+                      <dt className="shrink-0 text-ink-600">{c.label}</dt>
+                      <dd className="min-w-0 text-right [overflow-wrap:anywhere]"><Cell row={row} col={c} /></dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto @3xl:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line bg-fundo/60 text-left">
@@ -172,6 +194,7 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         <div className="flex items-center justify-between border-t border-line px-4 py-3 text-sm text-ink-600">

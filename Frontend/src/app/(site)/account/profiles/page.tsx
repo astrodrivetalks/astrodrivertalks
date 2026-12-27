@@ -15,7 +15,7 @@ export default function ProfilesPage() {
   return (
     <>
       <AccountTitle title="Birth profiles" sub="Kept private. Shared with an astrologer only when you choose." action={<RequirePermission module="APP_BIRTH_PROFILES" action="WRITE" fallback={null}><ButtonLink href="/account/profiles/new" size="sm"><Plus size={16} aria-hidden /> Add profile</ButtonLink></RequirePermission>} />
-      <Suspense fallback={<div className="grid gap-4 md:grid-cols-2"><Skeleton className="h-36" /><Skeleton className="h-36" /></div>}><RequirePermission module="APP_BIRTH_PROFILES"><List /></RequirePermission></Suspense>
+      <Suspense fallback={<div className="grid grid-cols-1 gap-4 md:grid-cols-2"><Skeleton className="h-36" /><Skeleton className="h-36" /></div>}><RequirePermission module="APP_BIRTH_PROFILES"><List /></RequirePermission></Suspense>
     </>
   );
 }

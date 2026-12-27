@@ -61,7 +61,7 @@ function Welcome({ user }: { user: CurrentUser | null }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-ui text-3xl font-semibold tracking-tight text-ink-900">Welcome, {user?.name.split(' ')[0]}</h1>
+        <h1 className="font-ui text-2xl font-semibold sm:text-3xl tracking-tight text-ink-900">Welcome, {user?.name.split(' ')[0]}</h1>
         <p className="mt-1 text-sm text-ink-600">Your role gives you access to these sections.</p>
       </div>
       {items.length === 0 ? (
@@ -103,16 +103,16 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
     <>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-ink-900">Hello, {user?.name.split(' ')[0]}</h1>
+          <h1 className="text-2xl font-semibold sm:text-3xl tracking-tight text-ink-900">Hello, {user?.name.split(' ')[0]}</h1>
           <p className="mt-1 text-sm text-ink-600">Track consultations, payments and your astrologer network this month.</p>
         </div>
         <Link href="/admin" className="flex items-center gap-2 text-sm text-ink-800 hover:text-ink-900"><RefreshCw size={16} /> Updated just now</Link>
       </div>
 
       {(kycPending > 0 || refunds.pendingCount > 0 || openTickets > 0) && (
-        <div id="alerts" className="mb-8 flex items-start gap-4 rounded-2xl bg-primary-100 px-5 py-4">
+        <div id="alerts" className="mb-8 flex flex-wrap items-start gap-4 rounded-2xl bg-primary-100 px-5 py-4">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-300"><AlertTriangle size={18} className="text-ink-900" /></span>
-          <div className="flex-1 text-sm text-ink-900">
+          <div className="min-w-0 flex-1 text-sm text-ink-900">
             <p className="font-medium">
               {[
                 kycPending && `${kycPending} astrologer KYC ${kycPending === 1 ? 'review' : 'reviews'}`,
@@ -122,7 +122,7 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
             </p>
             <p className="text-ink-800">These need attention to keep customers and astrologers happy.</p>
           </div>
-          <div className="flex shrink-0 gap-4 text-sm font-semibold">
+          <div className="flex w-full shrink-0 gap-4 text-sm font-semibold sm:w-auto">
             {kycPending > 0 && <Link href="/admin/astrologers?kycStatus=submitted" className="underline underline-offset-4">Review KYC</Link>}
             {refunds.pendingCount > 0 && <Link href="/admin/refunds?status=requested" className="underline underline-offset-4">Refunds</Link>}
             {openTickets > 0 && <Link href="/admin/tickets?status=open" className="underline underline-offset-4">Tickets</Link>}
@@ -130,10 +130,10 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
         </div>
       )}
 
-      {(d.consultations || d.refunds) && <Card className="mb-6 p-6">
-        <div className="mb-5 flex items-center justify-between">
+      {(d.consultations || d.refunds) && <Card className="mb-6 p-4 sm:p-6">
+        <div className="mb-5 flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-ink-900">{d.consultations ? 'Consultations this month' : 'Refunds'}</h2>
-          <span className="rounded-full border border-line px-3 py-1 text-sm text-ink-800">This month</span>
+          <span className="shrink-0 rounded-full border border-line px-3 py-1 text-sm text-ink-800">This month</span>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {d.consultations && <><MetricCard label="Completed" value={formatMoney(b(c.completed).amountMinor)} tone="text-success" sub={`${b(c.completed).count} consultations`} href="/admin/consultations?status=completed" progress={b(c.completed).count / totalCons} barTone="bg-success" />
@@ -144,12 +144,12 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
       </Card>}
 
       <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        {d.daily && <Card className="p-6">
+        {d.daily && <Card className="p-4 sm:p-6">
           <h2 className="text-lg font-semibold text-ink-900">Daily consultation value</h2>
           <p className="mb-6 text-sm text-ink-600">Booked consultation amount per day, last 14 days.</p>
-          <div className="flex h-56 items-end gap-2" role="img" aria-label={`Daily consultation value for the last 14 days; highest ${formatMoney(maxDay)}`}>
+          <div className="flex h-56 items-end gap-1 sm:gap-2" role="img" aria-label={`Daily consultation value for the last 14 days; highest ${formatMoney(maxDay)}`}>
             {d.daily.map((x) => (
-              <div key={x.date} className="group flex flex-1 flex-col items-center gap-2">
+              <div key={x.date} className="group flex h-full min-w-0 flex-1 flex-col items-center gap-2">
                 <div className="relative flex w-full flex-1 items-end">
                   <div className="w-full rounded-t-lg bg-primary-500 transition-colors group-hover:bg-primary-600" style={{ height: `${Math.max(2, (x.amountMinor / maxDay) * 100)}%` }} />
                   <span className="pointer-events-none absolute -top-8 left-1/2 hidden -translate-x-1/2 rounded-lg bg-ink-900 px-2 py-1 text-xs whitespace-nowrap text-white group-hover:block">
@@ -162,10 +162,10 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
           </div>
         </Card>}
 
-        {(d.revenue || d.customers || d.astrologers) && <Card className="p-6">
+        {(d.revenue || d.customers || d.astrologers) && <Card className="p-4 sm:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink-900">{d.revenue ? 'Money movement' : 'Customers and astrologers'}</h2>
-            <span className="text-sm text-ink-600">This month</span>
+            <span className="shrink-0 text-sm text-ink-600">This month</span>
           </div>
           <div className="space-y-3">
             {[
@@ -196,7 +196,8 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
             <h2 className="text-lg font-semibold text-ink-900">Recent transactions</h2>
             <Link href="/admin/transactions" className="text-sm font-semibold underline underline-offset-4">View all</Link>
           </div>
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full text-sm whitespace-nowrap">
             <thead><tr className="border-y border-line bg-fundo/60 text-left text-xs tracking-wide text-ink-600 uppercase"><th className="px-6 py-2.5">Code</th><th className="px-3 py-2.5">Customer</th><th className="px-3 py-2.5">Type</th><th className="px-3 py-2.5 text-right">Amount</th><th className="px-6 py-2.5">Status</th></tr></thead>
             <tbody>
               {d.recentTransactions.map((t) => (
@@ -210,9 +211,10 @@ function Content({ d, user }: { d: DashboardData; user: CurrentUser | null }) {
               ))}
             </tbody>
           </table>
+          </div>
         </Card>}
 
-        {d.topAstrologers && <Card className="p-6">
+        {d.topAstrologers && <Card className="p-4 sm:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink-900">Top astrologers</h2>
             <Link href="/admin/astrologers" className="text-sm font-semibold underline underline-offset-4">All</Link>

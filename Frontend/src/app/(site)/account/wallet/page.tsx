@@ -17,7 +17,7 @@ export default function WalletPage() {
       <AccountTitle title="Wallet" sub="Pay for consultations per minute. Refunds come back here." />
       <RequirePermission module="APP_WALLET">
       <Balance />
-      <div className="mt-6 grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
         <RequirePermission module="APP_WALLET" action="WRITE" fallback={null}><Card className="p-6 xl:self-start">
           <h2 className="mb-4 font-display text-lg font-semibold text-ink-900">Add money</h2>
           <RechargeForm />

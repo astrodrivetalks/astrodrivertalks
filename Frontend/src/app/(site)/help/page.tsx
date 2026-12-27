@@ -14,7 +14,7 @@ async function HelpPageContent() {
   return (
     <main>
       <PageHero eyebrow="Help" title="How can we help?">Answers about wallet, bookings, refunds and your account.</PageHero>
-      <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mx-auto grid grid-cols-1 w-full max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-8">
           {groups.map(([cat, items]) => (
             <section key={cat}>

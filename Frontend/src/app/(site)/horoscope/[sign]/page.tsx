@@ -57,7 +57,7 @@ async function SignContent({ params }: { params: Promise<{ sign: string }> }) {
         </div>
       </div>
 
-      <div className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mx-auto grid grid-cols-1 w-full max-w-6xl gap-6 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
           {r ? (
             <>
@@ -65,7 +65,7 @@ async function SignContent({ params }: { params: Promise<{ sign: string }> }) {
                 <h2 className="font-display text-xl font-semibold text-ink-900">Overall</h2>
                 <p className="mt-3 text-lg leading-relaxed text-ink-800">{r.content.overall}</p>
               </Card>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {SECTIONS.filter((x) => r.content[x.k]).map((x) => (
                   <Card key={x.k} className="p-5">
                     <p className="flex items-center gap-2 font-display font-semibold text-ink-900"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary-100"><x.icon size={16} aria-hidden /></span>{x.label}</p>

@@ -31,7 +31,7 @@ function Summary({ r, record }: { r: ResourceConfig; record: Record<string, unkn
         {r.columns.filter((c) => isShown(c, (k) => record[k])).map((c) => (
           <div key={c.key} className="flex items-start justify-between gap-4">
             <dt className="text-ink-600">{c.label}</dt>
-            <dd className="text-right"><Cell row={record} col={c} /></dd>
+            <dd className="min-w-0 text-right [overflow-wrap:anywhere]"><Cell row={record} col={c} /></dd>
           </div>
         ))}
         <div className="flex justify-between gap-4 border-t border-line pt-3"><dt className="text-ink-600">Created</dt><dd>{formatDateTime(record.createdAt as string)}</dd></div>
@@ -145,9 +145,9 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
       {!photo && photoErrors.has(id) && <div className="mb-4"><Alert tone="warning">{title} was created, but the photo wasn’t saved: {photoErrors.get(id)!.replace(/\.$/, '')}. You can add it again on this page.</Alert></div>}
       {notice && <div className="mb-4"><Alert tone="info">{notice}</Alert></div>}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {fields ? (
-            <Card className="p-6 md:p-8">
+            <Card className="p-4 sm:p-6 md:p-8">
               {hasPhoto && <div className="mb-6"><PhotoEditor path={`/admin/${isAccount ? 'users' : 'astrologers'}/${id}/photo`} name={title} photo={photo} hint="Shown in a circle next to the name. Saved straight away, without Save changes." /></div>}
               {/* The key reloads a form kept in memory once its record has changed, so old values can't overwrite newer ones. */}
               <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={values} otherValues={otherValues(record)} action={action ?? saveResource.bind(null, r.slug, id, fields)} cancelHref={listHref(r.slug, record.userType)} isEdit refOptions={refOptions} />

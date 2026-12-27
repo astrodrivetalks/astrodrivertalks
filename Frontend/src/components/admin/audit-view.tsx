@@ -66,7 +66,7 @@ export function AuditView() {
 function Select({ label, value, onChange, options, all }: { label: string; value: string; onChange: (v: string) => void; options: readonly (readonly [string, string])[]; all?: boolean }) {
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
-      className="h-10 rounded-full border border-line bg-surface px-4 text-sm text-ink-800 focus:border-ink-900 focus:outline-none">
+      className="h-10 max-w-full min-w-0 grow rounded-full border border-line bg-surface px-4 sm:grow-0 text-sm text-ink-800 focus:border-ink-900 focus:outline-none">
       {all && <option value="">{label}: all</option>}
       {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
@@ -88,7 +88,7 @@ function ByCategory({ data, period }: { data: Summary; period: string }) {
           <caption className="sr-only">Successful actions on every page, split into portal and mobile</caption>
           <thead className="bg-fundo/60">
             <tr>
-              <th rowSpan={2} scope="col" className="border-b border-line px-4 py-2 text-left text-xs font-semibold text-ink-600">Category and page</th>
+              <th rowSpan={2} scope="col" className="sticky left-0 border-b border-line bg-fundo px-4 py-2 text-left text-xs font-semibold text-ink-600">Category and page</th>
               <th colSpan={3} scope="colgroup" className="border-l border-line px-3 pt-3 text-center text-sm font-semibold text-ink-900">Portal <span className="tabular font-normal text-ink-600">{n(sum(data.totals.portal))}</span></th>
               <th colSpan={3} scope="colgroup" className="border-l border-line px-3 pt-3 text-center text-sm font-semibold text-ink-900">Mobile <span className="tabular font-normal text-ink-600">{n(sum(data.totals.mobile))}</span></th>
               <th rowSpan={2} scope="col" className={cx(head, 'border-b border-l border-line')}>Failed</th>
@@ -102,10 +102,10 @@ function ByCategory({ data, period }: { data: Summary; period: string }) {
             return (
               <tbody key={g.name}>
                 <tr className="border-b border-line bg-primary-50/60 font-semibold">
-                  <th scope="rowgroup" className="px-4 py-2.5 text-left">
-                    <button type="button" onClick={() => toggle(g.name)} aria-expanded={open} className="flex items-center gap-2 whitespace-nowrap text-ink-900">
+                  <th scope="rowgroup" className="sticky left-0 min-w-36 bg-primary-50 px-3 py-2.5 text-left sm:px-4">
+                    <button type="button" onClick={() => toggle(g.name)} aria-expanded={open} className="flex items-center gap-2 text-left text-ink-900 sm:whitespace-nowrap">
                       <ChevronDown size={16} aria-hidden className={cx('text-ink-600 transition-transform', !open && '-rotate-90')} />
-                      {g.name} <span className="font-normal text-ink-600">{g.pages.length} {g.pages.length === 1 ? 'page' : 'pages'}</span>
+                      {g.name} <span className="hidden font-normal text-ink-600 sm:inline">{g.pages.length} {g.pages.length === 1 ? 'page' : 'pages'}</span>
                     </button>
                   </th>
                   {SOURCES.map((s) => CRUD.map((c, i) => (
@@ -115,7 +115,7 @@ function ByCategory({ data, period }: { data: Summary; period: string }) {
                 </tr>
                 {open && g.pages.map((p) => (
                   <tr key={p.key} className="border-b border-line hover:bg-fundo/60">
-                    <th scope="row" className="py-2.5 pr-4 pl-10 text-left font-normal whitespace-nowrap">
+                    <th scope="row" className="sticky left-0 bg-surface py-2.5 pr-3 pl-9 text-left font-normal sm:pr-4 sm:pl-10 sm:whitespace-nowrap">
                       <Link href={url({ view: 'log', period, module: p.key })} className="text-ink-800 hover:underline">{p.label}</Link>
                     </th>
                     {SOURCES.map((s) => CRUD.map((c, i) => (
@@ -165,7 +165,7 @@ function Log({ params, period, summary }: { params: Params; period: string; summ
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
-        <form role="search" onSubmit={search} className="relative min-w-60 flex-1">
+        <form role="search" onSubmit={search} className="relative min-w-0 flex-1 basis-full sm:basis-60">
           <Search size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-600" />
           <input key={params.q ?? ''} name="q" defaultValue={params.q} placeholder="Search user, record or action" aria-label="Search audit entries"
             className="h-10 w-full rounded-full border border-line bg-fundo pr-4 pl-10 text-sm focus:border-ink-900 focus:bg-surface focus:outline-none" />
@@ -191,24 +191,25 @@ function Entries({ data, labels, page, link }: { data: Paged<Entry>; labels: Map
   if (!data.items.length) return <EmptyState title="No entries found" description="Try a longer period or fewer filters." />;
 
   return (
-    <>
+    <div className="@container">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
+        {/* Where the table wouldn't fit, each entry is stacked: who and what first, then the rest. */}
+        <table className="w-full text-sm @max-3xl:block">
+          <thead className="@max-3xl:hidden">
             <tr className="border-b border-line bg-fundo/60 text-left">
               {['Time', 'User', 'Action', 'Category and page', 'Record', 'Source'].map((h) => <th key={h} scope="col" className="px-4 py-3 text-xs font-semibold text-ink-600">{h}</th>)}
               <th className="w-10"><span className="sr-only">Details</span></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="@max-3xl:block">
             {data.items.map((e) => {
               const expanded = open === e._id;
               const role = e.actorRoles?.length ? e.actorRoles : e.actorType ? [e.actorType] : [];
               return (
                 <Fragment key={e._id}>
-                  <tr className="border-b border-line align-top hover:bg-primary-50/60">
-                    <td className="px-4 py-3 whitespace-nowrap text-ink-800">{formatDateTime(e.createdAt)}</td>
-                    <td className="px-4 py-3">
+                  <tr className="border-b border-line align-top hover:bg-primary-50/60 @max-3xl:grid @max-3xl:grid-cols-[minmax(0,1fr)_auto] @max-3xl:py-3 @max-3xl:*:py-1">
+                    <td className="px-4 py-3 whitespace-nowrap text-ink-800 @max-3xl:order-7 @max-3xl:text-xs">{formatDateTime(e.createdAt)}</td>
+                    <td className="px-4 py-3 @max-3xl:order-1">
                       <div className="flex items-center gap-2.5">
                         <Avatar name={e.actorName ?? e.actorId?.name ?? (e.actorType === 'guest' ? 'Guest' : undefined)} photo={e.actorId?.photoUrl} size={32} />
                         <div>
@@ -217,27 +218,27 @@ function Entries({ data, labels, page, link }: { data: Paged<Entry>; labels: Map
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap @max-3xl:order-4 @max-3xl:text-right">
                       {e.crud ? <Badge tone={CRUD_TONE[e.crud]}>{humanize(e.crud)}</Badge> : <span className="font-mono text-xs">{e.action}</span>}
                       {e.outcome === 'failed' && <Badge tone="danger" className="ml-1">Failed</Badge>}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 @max-3xl:order-3">
                       <div className="text-ink-900">{(e.module && labels.get(e.module)) ?? humanize(e.resourceType)}</div>
                       <div className="text-xs text-ink-600">{e.group}</div>
                     </td>
-                    <td className="max-w-56 px-4 py-3">
+                    <td className="max-w-56 px-4 py-3 @max-3xl:order-5 @max-3xl:col-span-2 @max-3xl:max-w-none @max-3xl:[overflow-wrap:anywhere]">
                       {e.resourceLabel ? <span className="break-words text-ink-800">{e.resourceLabel}</span>
                         : e.resourceId ? <span className="font-mono text-xs text-ink-600">{e.resourceId}</span>
                           : <span className="text-ink-600">—</span>}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-ink-800">{e.source ? humanize(e.source) : '—'}{e.source === 'mobile' && e.platform && <span className="text-ink-600"> · {PLATFORM[e.platform]}</span>}</td>
-                    <td className="px-3 py-2.5">
+                    <td className="px-4 py-3 whitespace-nowrap text-ink-800 @max-3xl:order-8 @max-3xl:text-right @max-3xl:text-xs">{e.source ? humanize(e.source) : '—'}{e.source === 'mobile' && e.platform && <span className="text-ink-600"> · {PLATFORM[e.platform]}</span>}</td>
+                    <td className="px-3 py-2.5 @max-3xl:order-2 @max-3xl:text-right">
                       <button type="button" onClick={() => setOpen(expanded ? null : e._id)} aria-expanded={expanded} aria-label={`Details of ${e.action}`} className="rounded-full p-1.5 text-ink-600 hover:bg-fundo hover:text-ink-900">
                         <ChevronDown size={18} aria-hidden className={cx('transition-transform', expanded && 'rotate-180')} />
                       </button>
                     </td>
                   </tr>
-                  {expanded && <tr className="border-b border-line bg-fundo/60"><td colSpan={7} className="px-4 py-4"><Details e={e} /></td></tr>}
+                  {expanded && <tr className="border-b border-line bg-fundo/60 @max-3xl:block"><td colSpan={7} className="px-4 py-4 @max-3xl:block"><Details e={e} /></td></tr>}
                 </Fragment>
               );
             })}
@@ -252,7 +253,7 @@ function Entries({ data, labels, page, link }: { data: Paged<Entry>; labels: Map
           <Link aria-disabled={page >= pages} href={link(Math.min(pages, page + 1))} className={cx(arrow, page >= pages ? 'pointer-events-none opacity-40' : 'hover:bg-fundo')} aria-label="Next page"><ChevronRight size={16} /></Link>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

@@ -56,7 +56,7 @@ export function BirthProfileForm({ profile, readOnly = false }: { profile?: Birt
     <FormikProvider value={formik}>
       <Form noValidate>
         <fieldset disabled={readOnly} className="min-w-0 space-y-8">
-        <section className="grid gap-5 sm:grid-cols-2">
+        <section className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <h2 className="font-display text-lg font-semibold text-ink-900 sm:col-span-2">Who is this for?</h2>
           <TextField name="profileName" id="profileName" label="Profile name" placeholder="e.g. Me, Amma, Arjun" maxLength={80} />
           <SelectField name="relationship" id="relationship" label="Relationship">
@@ -68,7 +68,7 @@ export function BirthProfileForm({ profile, readOnly = false }: { profile?: Birt
           <CheckboxField name="isDefault" label="Use as my default profile" className="self-end" />
         </section>
 
-        <section className="grid gap-5 sm:grid-cols-2">
+        <section className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <h2 className="font-display text-lg font-semibold text-ink-900 sm:col-span-2">Birth date and time</h2>
           <TextField name="dateOfBirth" id="dateOfBirth" label="Date of birth" type="date" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} />
           <SelectField name="timeAccuracy" id="timeAccuracy" label="How sure are you of the time?">
@@ -80,7 +80,7 @@ export function BirthProfileForm({ profile, readOnly = false }: { profile?: Birt
           <TextField name="timeZone" id="timeZone" label="Time zone" placeholder="Asia/Kolkata" />
         </section>
 
-        <section className="grid gap-5 sm:grid-cols-2">
+        <section className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <h2 className="font-display text-lg font-semibold text-ink-900 sm:col-span-2">Place of birth</h2>
           <div>
             <TextField name="city" id="city" label="City or town" list="city-list" autoComplete="off" hint="Pick from the list to fill in coordinates" onChange={(e) => onCity(e.target.value)} />
@@ -94,7 +94,7 @@ export function BirthProfileForm({ profile, readOnly = false }: { profile?: Birt
           </div>
         </section>
 
-        <section className="grid gap-5 sm:grid-cols-3">
+        <section className="grid grid-cols-1 gap-5 sm:grid-cols-3">
           <h2 className="font-display text-lg font-semibold text-ink-900 sm:col-span-3">Chart preferences</h2>
           <SelectField name="astrologySystem" id="astrologySystem" label="System"><option value="vedic">Vedic</option><option value="western">Western</option></SelectField>
           <SelectField name="chartStyle" id="chartStyle" label="Chart style">

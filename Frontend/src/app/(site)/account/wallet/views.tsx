@@ -20,7 +20,7 @@ export function Balance() {
 
 function BalanceBody({ w }: { w: WalletSummary }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <div className="rounded-[var(--radius-card)] bg-ink-900 p-5 text-white">
         <p className="text-sm text-white/70">Available</p>
         <p className="mt-1 font-ui text-3xl font-semibold tabular">{formatMoney(w.totalMinor)}</p>

@@ -38,7 +38,7 @@ function ModesCard({ p, named, canWrite }: { p: Profile; named: boolean; canWrit
     <Card className="mb-6 p-5">
       <h2 className="font-semibold text-ink-900">Consultation modes{named && ` · ${p.displayName}`}</h2>
       <p className="mt-1 text-sm text-ink-600">Choose one or more. Customers can only book the modes you turn on. Existing bookings don’t change.</p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3" role="group" aria-label="Consultation modes">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Consultation modes">
         {MODES.map(({ key, label, icon: Icon }) => {
           const on = !!p.availability?.[key];
           const rate = p.rates?.[key] ?? 0;

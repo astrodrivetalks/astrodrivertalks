@@ -58,7 +58,7 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
 
       <p className="mb-5 text-sm text-ink-600" aria-live="polite">{data.total} {data.total === 1 ? 'astrologer' : 'astrologers'}</p>
       {data.items.length ? (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {data.items.map((a) => <AstrologerCard key={a._id} a={a} />)}
         </div>
       ) : (
@@ -84,7 +84,7 @@ export default function AstrologersPage({ searchParams }: PageProps<'/astrologer
         Verified experts in Vedic, KP, numerology, tarot and vastu. Pay per minute from your wallet.
       </PageHero>
       <div className="mx-auto w-full max-w-6xl px-5 py-10">
-        <Suspense fallback={<><Skeleton className="mb-8 h-[68px]" /><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-80" />)}</div></>}>
+        <Suspense fallback={<><Skeleton className="mb-8 h-[68px]" /><div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-80" />)}</div></>}>
           <Results searchParams={searchParams} />
         </Suspense>
       </div>

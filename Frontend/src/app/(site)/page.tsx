@@ -21,7 +21,7 @@ async function HomeContent() {
       <section className="relative overflow-hidden border-b border-line bg-primary-50">
         <div aria-hidden className="pointer-events-none absolute -top-40 -right-32 h-[520px] w-[520px] rounded-full bg-primary-300/50 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute right-24 bottom-10 hidden font-display text-[220px] leading-none text-primary-500/25 select-none lg:block">✦</div>
-        <div className="relative mx-auto grid w-full max-w-6xl gap-12 px-5 py-20 lg:grid-cols-[1.25fr_1fr] lg:py-24">
+        <div className="relative mx-auto grid grid-cols-1 w-full max-w-6xl gap-12 px-5 py-20 lg:grid-cols-[1.25fr_1fr] lg:py-24">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-xs font-semibold text-ink-800">
               <span className="h-2 w-2 rounded-full bg-success" aria-hidden /> {online} astrologers online now
@@ -82,7 +82,7 @@ async function HomeContent() {
       {/* Astrologers */}
       <Section id="astro" eyebrow="Consult" title="Astrologers you can talk to today" more={{ href: '/astrologers', label: 'See all astrologers' }}>
         {astrologers?.items.length ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {astrologers.items.map((a) => <AstrologerCard key={a._id} a={a} />)}
           </div>
         ) : (
@@ -92,7 +92,7 @@ async function HomeContent() {
 
       {/* How it works */}
       <Section id="how" eyebrow="How it works" title="Guidance in three steps">
-        <ol className="grid gap-5 md:grid-cols-3">
+        <ol className="grid grid-cols-1 gap-5 md:grid-cols-3">
           {[
             { icon: Wallet, t: 'Add money to your wallet', d: 'Recharge securely. Promo codes add bonus credit that is spent first.' },
             { icon: Search, t: 'Pick an astrologer', d: 'Compare ratings, languages, experience and per-minute price.' },
@@ -113,7 +113,7 @@ async function HomeContent() {
       {/* Services */}
       {services && services.length > 0 && (
         <Section id="services" eyebrow="Services" title="Reports and consultations" more={{ href: '/services', label: 'All services' }}>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {services.slice(0, 4).map((s) => (
               <div key={s._id} className="flex flex-col rounded-[var(--radius-card)] border border-line bg-surface p-5">
                 <span className="w-fit rounded-full bg-primary-100 px-2.5 py-1 text-xs font-semibold text-ink-900">{humanize(s.category)}</span>

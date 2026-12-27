@@ -54,7 +54,7 @@ function GenericNewForm({ slug }: { slug: string }) {
   return (
     <>
       <PageHeader title={title} crumbs={[{ label: 'Admin', href: '/admin' }, { label: r.label, href: listHref(r.slug, type) }, { label: 'New' }]} />
-      <Card className="max-w-4xl p-6 md:p-8">
+      <Card className="max-w-4xl p-4 sm:p-6 md:p-8">
         {refOptions ? (
           <ResourceForm key={type ?? ''} values={values} fields={fields!} action={saveResource.bind(null, r.slug, null, fields)} cancelHref={listHref(r.slug, type)} isEdit={false} photoFor={PHOTO[slug]} refOptions={refOptions} />
         ) : <Skeleton className="h-96" />}

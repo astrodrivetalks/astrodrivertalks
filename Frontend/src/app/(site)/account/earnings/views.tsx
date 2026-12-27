@@ -22,7 +22,7 @@ export function EarningsSummary() {
 function Summary({ e }: { e: Earnings }) {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-[var(--radius-card)] bg-ink-900 p-5 text-white">
           <p className="text-sm text-white/70">Earned this month</p>
           <p className="mt-1 font-ui text-3xl font-semibold tabular">{formatMoney(e.thisMonth.netMinor)}</p>

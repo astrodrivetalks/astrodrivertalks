@@ -46,7 +46,7 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string; 
     <>
       <AccountTitle title={`Vanakkam, ${user?.name.split(' ')[0]}`} sub="Your wallet, sessions and birth charts in one place." />
       {user && <Card className="mb-5 p-5"><PhotoEditor path="/me/photo" name={user.name} photo={user.photoUrl} hint="Astrologers you book see this. The centre of the picture is used." /></Card>}
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         {wallet && <div className="rounded-[var(--radius-card)] bg-ink-900 p-6 text-white md:col-span-2">
           <p className="text-sm text-white/70">Wallet balance</p>
           <p className="mt-1 font-ui text-4xl font-semibold tabular">{formatMoney(wallet.totalMinor)}</p>
@@ -68,7 +68,7 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string; 
         </Card>}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         {cons && <Card className="p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink-900"><CalendarClock size={18} aria-hidden /> Upcoming</h2>

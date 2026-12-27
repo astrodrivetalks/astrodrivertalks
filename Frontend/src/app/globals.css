@@ -52,3 +52,8 @@ body {
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* iPhones zoom the page when a field with text under 16px is tapped. */
+@media (pointer: coarse) {
+  input.text-sm, select.text-sm, textarea.text-sm { font-size: 1rem; }
+}

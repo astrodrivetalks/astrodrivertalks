@@ -18,8 +18,8 @@ export function AccountArea() {
   if (!user) {
     return (
       <>
-        <ButtonLink href="/login" variant="ghost" size="sm" className="hidden sm:inline-flex">Sign in</ButtonLink>
-        <ButtonLink href="/register" size="sm">Get started</ButtonLink>
+        <span className="hidden sm:block"><ButtonLink href="/login" variant="ghost" size="sm" className="whitespace-nowrap">Sign in</ButtonLink></span>
+        <ButtonLink href="/register" size="sm" className="whitespace-nowrap">Get started</ButtonLink>
       </>
     );
   }

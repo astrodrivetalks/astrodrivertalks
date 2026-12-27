@@ -43,7 +43,7 @@ export function AstrologerOverview() {
       {!Object.values(show).some(Boolean) && <Card><EmptyState title="Nothing to show here yet" description="Your role doesn’t include any account sections. Ask an administrator if you think this is wrong." /></Card>}
       {show.profile && <QueryView q={profiles} skeleton={CARD}>{(list) => (list.length ? <>{list.map((p) => <StatusCard key={p._id} p={p} named={list.length > 1} />)}</> : <NoProfile />)}</QueryView>}
 
-      <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {show.cons && <Stat icon={<CalendarClock size={18} aria-hidden />} label="To do today" href="/account/consultations" link="All sessions" q={upcoming}>
           {(d) => ({ value: d.items.filter((c) => isToday(c.scheduledAt)).length, note: `${d.total} upcoming in total` })}
         </Stat>}
@@ -55,7 +55,7 @@ export function AstrologerOverview() {
         </Stat>}
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         {show.cons && <Panel title="Upcoming sessions" href="/account/consultations">
           <QueryView q={upcoming} skeleton={LIST}>{(d) => <Sessions items={d.items.slice(0, 5)} canJoin={can(user, 'APP_CONSULTATIONS', 'WRITE')} />}</QueryView>
         </Panel>}

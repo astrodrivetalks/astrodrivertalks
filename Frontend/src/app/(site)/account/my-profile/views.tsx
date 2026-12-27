@@ -70,7 +70,7 @@ function ProfileForm({ p }: { p: AstrologerProfile }) {
     <Card className="p-6">
       <FormikProvider value={formik}>
         <Form noValidate>
-          <fieldset disabled={!canWrite} className="grid min-w-0 gap-5 sm:grid-cols-2">
+          <fieldset disabled={!canWrite} className="grid grid-cols-1 min-w-0 gap-5 sm:grid-cols-2">
             <TextField name="headline" label="Headline" hint="One line under your name, e.g. Vedic astrologer for career and marriage" maxLength={140} className="sm:col-span-2" />
             <TextareaField name="bio" label="About you" rows={6} className="sm:col-span-2" />
             <TextField name="city" label="City" />

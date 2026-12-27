@@ -37,7 +37,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const modes = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0);
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="mx-auto grid grid-cols-1 w-full max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-6">
         <Link href="/astrologers" className="inline-flex items-center gap-1 text-sm font-medium text-ink-800 hover:text-ink-900"><ChevronLeft size={16} /> All astrologers</Link>
         <Card className="overflow-hidden">
@@ -119,7 +119,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
 export default function AstrologerPage({ params }: PageProps<'/astrologers/[slug]'>) {
   return (
     <main>
-      <Suspense fallback={<div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[1fr_380px]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>}>
+      <Suspense fallback={<div className="mx-auto grid grid-cols-1 w-full max-w-6xl gap-8 px-5 py-10 lg:grid-cols-[1fr_380px]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>}>
         <Content params={params} />
       </Suspense>
     </main>

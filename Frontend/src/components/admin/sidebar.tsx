@@ -4,8 +4,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import logo from '@/assets/logo.png';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
-import { ChevronDown, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus, X } from 'lucide-react';
 import { GROUP_ORDER, RESOURCES, type ResourceConfig } from '@/lib/admin/resources';
 import { ICONS } from './icons';
 import { can, moduleKey, seesUserType } from '@/lib/permissions';
@@ -14,12 +14,19 @@ import type { CurrentUser } from '@/lib/auth';
 const QUICK_CREATE = ['astrologers', 'promo-codes', 'horoscopes', 'banners', 'refunds', 'staff'];
 
 /** Menus follow the role's Show permission; the Platform group is Super Admin-only. */
-export function Sidebar({ user }: { user: CurrentUser }) {
+export function Sidebar({ user, drawer, onClose }: { user: CurrentUser; /** Below the lg width: whether the menu is open. */ drawer: boolean; onClose: () => void }) {
   const isSuperAdmin = user.userType === 'super_admin';
   const shows = (r: ResourceConfig) => can(user, moduleKey(r.api), 'SHOW') && (!r.fixedQuery?.userType || seesUserType(user, r.fixedQuery.userType));
   const quickCreate = QUICK_CREATE.filter((slug) => can(user, moduleKey(RESOURCES.find((x) => x.slug === slug)!.api), 'WRITE'));
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const [narrow, setCollapsed] = useState(false);
+  const collapsed = narrow && !drawer; // the drawer always shows the full menu
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!drawer) return;
+    const t = setTimeout(() => closeButton.current?.focus(), 50); // it can't take focus until the drawer has become visible
+    return () => clearTimeout(t);
+  }, [drawer]);
   const [menuOpen, setMenuOpen] = useState(false);
   const activeGroup = RESOURCES.find((r) => pathname.startsWith(`/admin/${r.slug}`))?.group;
   const [open, setOpen] = useState<Record<string, boolean>>(() => ({ Operations: true, ...(activeGroup ? { [activeGroup]: true } : {}) }));
@@ -28,7 +35,8 @@ export function Sidebar({ user }: { user: CurrentUser }) {
   const linkBase = 'flex items-center gap-3 rounded-full px-4 py-2.5 font-ui text-sm transition-colors';
 
   return (
-    <aside className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-line bg-surface transition-[width] ${collapsed ? 'w-20' : 'w-72'}`}>
+    <aside onClick={(e) => { if (drawer && (e.target as HTMLElement).closest('a')) onClose(); }}
+      className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col border-r border-line bg-surface transition-[width,translate,visibility] lg:visible lg:sticky lg:top-0 lg:z-auto lg:max-w-none lg:translate-x-0 ${drawer ? 'shadow-2xl' : 'invisible -translate-x-full'} ${collapsed ? 'lg:w-20' : ''}`}>
       <div className="flex h-16 items-center justify-between px-5">
         {collapsed ? (
           <Link href="/admin" aria-label="Astro Drive Talks admin" className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-500 font-display text-sm font-extrabold text-ink-900">AD</Link>
@@ -37,7 +45,8 @@ export function Sidebar({ user }: { user: CurrentUser }) {
             <Image src={logo} alt="Astro Drive Talks admin" loading="eager" style={{ height: 36, width: 'auto' }} sizes="100px" />
           </Link>
         )}
-        <button onClick={() => setCollapsed(!collapsed)} className="rounded-lg p-1.5 text-ink-600 hover:bg-fundo" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+        <button ref={closeButton} type="button" onClick={onClose} className="-mr-2 rounded-full p-2.5 text-ink-800 hover:bg-fundo lg:hidden" aria-label="Close menu"><X size={20} aria-hidden /></button>
+        <button onClick={() => setCollapsed(!collapsed)} className="hidden rounded-lg p-1.5 lg:block text-ink-600 hover:bg-fundo" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
           {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
       </div>

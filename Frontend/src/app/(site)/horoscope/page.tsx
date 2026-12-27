@@ -18,7 +18,7 @@ async function HoroscopePageContent() {
       </PageHero>
       <div className="mx-auto w-full max-w-6xl px-5 py-10">
         {signs?.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {signs.map((s) => {
               const r = bySign.get(s.code);
               return (
@@ -46,7 +46,7 @@ async function HoroscopePageContent() {
 
 export default function HoroscopePage() {
   return (
-    <Suspense fallback={<div className="mx-auto grid w-full max-w-6xl gap-4 px-5 py-16 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-48" />)}</div>}>
+    <Suspense fallback={<div className="mx-auto grid grid-cols-1 w-full max-w-6xl gap-4 px-5 py-16 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-48" />)}</div>}>
       <HoroscopePageContent />
     </Suspense>
   );
