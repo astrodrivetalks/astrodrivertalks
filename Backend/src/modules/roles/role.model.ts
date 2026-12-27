@@ -42,6 +42,7 @@ const permissionModuleSchema = new Schema(
     icon: String,
     description: String,
     actions: { type: [String], enum: ACTIONS, default: [] },
+    parent: String, // set on a tab: the key of its module
     active: { type: Boolean, default: true },
   },
   { timestamps: true, collection: 'permission_modules' },

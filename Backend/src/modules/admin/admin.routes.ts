@@ -16,7 +16,7 @@ import { resetMfa } from '../auth/mfa.service.js';
 import { objectId } from '../../shared/utils/zod.js';
 import { auditSummary, periodFilter } from '../audit/audit.service.js';
 import { PermissionModuleModel } from '../roles/role.model.js';
-import { MODULES, ROLE_APPS, type ModuleDef } from '../roles/permission-catalog.js';
+import { ADMIN_TABS, MODULES, ROLE_APPS, seesAdmins, type ModuleDef } from '../roles/permission-catalog.js';
 
 export const adminRouter = Router();
 adminRouter.use(authenticate, requireAdmin);
@@ -82,12 +82,13 @@ adminRouter.get('/audit-logs/summary', requirePermission('AUDIT_LOGS.READ'), asy
 /** The menu modules a role can be granted, grouped like the menus. Read from the `permission_modules` collection. */
 adminRouter.get('/permission-modules', requirePermission('ROLES.READ'), asyncHandler(async (req, res) => {
   const app = z.enum(ROLE_APPS).default('admin').parse(req.query.app ?? undefined);
-  const fromDb = await PermissionModuleModel.find({ app, active: true }, { _id: 0, key: 1, group: 1, groupOrder: 1, order: 1, label: 1, icon: 1, description: 1, actions: 1 })
+  const fromDb = await PermissionModuleModel.find({ app, active: true }, { _id: 0, key: 1, group: 1, groupOrder: 1, order: 1, label: 1, icon: 1, description: 1, actions: 1, parent: 1 })
     .sort({ groupOrder: 1, order: 1 }).lean();
   // Falls back to the code catalog until the first sync has run.
   const modules = (fromDb.length ? fromDb : MODULES.filter((m) => m.app === app)) as Omit<ModuleDef, 'app'>[];
   const groups: { name: string; modules: typeof modules }[] = [];
   for (const m of modules) {
+    if (ADMIN_TABS.includes(m.key) && !seesAdmins(req.auth!.userType)) continue;
     const g = groups.at(-1)?.name === m.group ? groups.at(-1)! : (groups.push({ name: m.group, modules: [] }), groups.at(-1)!);
     g.modules.push(m);
   }

@@ -10,7 +10,7 @@ async function New({ params }: { params: Promise<{ resource: string }> }) {
   const { resource } = await params;
   const r = getResource(resource);
   if (!r?.fields || r.canCreate === false) notFound();
-  return <RequirePermission module={moduleKey(r.api)} action="WRITE"><NewForm slug={r.slug} /></RequirePermission>;
+  return <RequirePermission module={moduleKey(r.api)} action="WRITE" userType={r.fixedQuery?.userType}><NewForm slug={r.slug} /></RequirePermission>;
 }
 
 // Rendered after the session loads in the browser (see the layout), so skip instant-navigation validation.

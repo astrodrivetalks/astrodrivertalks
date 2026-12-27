@@ -3,7 +3,7 @@ import type { Types } from 'mongoose';
 import { UserModel } from '../users/user.model.js';
 import { nextCode } from '../users/counter.model.js';
 import { RoleModel } from '../roles/role.model.js';
-import { upgradeLegacy } from '../roles/permission-catalog.js';
+import { limitToAccount, rolePermissions } from '../roles/permission-catalog.js';
 import { SessionModel } from './session.model.js';
 import { generateRefreshToken, hashToken, signAccessToken } from './token.service.js';
 import { AppError } from '../../shared/errors/AppError.js';
@@ -26,7 +26,7 @@ export async function resolveRoles(user: { tenantId: Types.ObjectId; userType: s
   if (!hasAppRole && DEFAULT_ROLE[user.userType]) roles.push(...await RoleModel.find({ tenantId: user.tenantId, code: DEFAULT_ROLE[user.userType] }, fields).lean());
   return {
     roles: roles.map((r) => r.code),
-    permissions: [...new Set(roles.flatMap((r) => upgradeLegacy(r)))].sort(),
+    permissions: limitToAccount([...new Set(roles.flatMap((r) => rolePermissions(r)))].sort(), user.userType),
   };
 }
 

@@ -1,13 +1,13 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { BookOpen, Check, Copy, Eye, Info, Lock, Pencil, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Copy, Eye, Info, Lock, Pencil, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { apiFetch, invalidate } from '@/lib/api/browser';
 import { ApiError } from '@/lib/api/errors';
 import { useApi } from '@/lib/api/use-api';
 import { go } from '@/lib/nav';
-import { ACTIONS, can, setPermission, type Action, type PermissionCatalog, type PermissionModule, type RoleApp } from '@/lib/permissions';
+import { ACTIONS, can, togglePermission, withTabs, type Action, type PermissionCatalog, type PermissionModule, type RoleApp } from '@/lib/permissions';
 import { useSession } from '@/components/session/session-provider';
 import { QueryView, NotFoundCard } from '@/components/session/query-view';
 import { Alert, Badge, Button, ButtonLink, Card, Skeleton, cx } from '@/components/ui';
@@ -209,28 +209,32 @@ function DeleteRole({ role }: { role: Role }) {
 
 // ───────── Permission matrix ─────────
 
-function PermissionMatrix({ catalog, granted, onChange, readOnly }: { catalog: PermissionCatalog; granted: Set<string>; onChange: (g: Set<string>) => void; readOnly: boolean }) {
+function PermissionMatrix({ catalog, granted: stored, onChange, readOnly }: { catalog: PermissionCatalog; granted: Set<string>; onChange: (g: Set<string>) => void; readOnly: boolean }) {
   const [query, setQuery] = useState('');
+  const [closed, setClosed] = useState<Set<string>>(new Set());
   const all = useMemo(() => catalog.groups.flatMap((g) => g.modules), [catalog]);
+  const granted = useMemo(() => withTabs(stored, all), [stored, all]);
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return catalog.groups;
+    const matches = (m: PermissionModule) => `${m.label} ${m.key} ${m.description ?? ''}`.toLowerCase().includes(q);
     return catalog.groups
-      .map((g) => ({ ...g, modules: g.name.toLowerCase().includes(q) ? g.modules : g.modules.filter((m) => `${m.label} ${m.key} ${m.description ?? ''}`.toLowerCase().includes(q)) }))
+      .map((g) => ({ ...g, modules: g.name.toLowerCase().includes(q) ? g.modules : g.modules.filter((m) => matches(m) || g.modules.some((o) => matches(o) && (o.parent === m.key || m.parent === o.key))) }))
       .filter((g) => g.modules.length);
   }, [catalog, query]);
-  const visible = groups.flatMap((g) => g.modules);
+  const visible = groups.flatMap((g) => g.modules.filter((m) => !m.parent)); // tabs follow their module
 
   const has = (m: PermissionModule, a: Action) => granted.has(`${m.key}.${a}`);
   const setMany = (mods: PermissionModule[], a: Action, on: boolean) => {
     let next = granted;
-    for (const m of mods) if (m.actions.includes(a)) next = setPermission(next, m, a, on);
+    for (const m of mods) if (m.actions.includes(a)) next = togglePermission(next, all, m, a, on);
     onChange(next);
   };
-  const enableAll = () => onChange(new Set([...granted, ...visible.flatMap((m) => m.actions.map((a) => `${m.key}.${a}`))]));
-  const clearAll = () => { const next = new Set(granted); visible.forEach((m) => ACTIONS.forEach((a) => next.delete(`${m.key}.${a}`))); onChange(next); };
+  const enableAll = () => onChange(new Set([...granted, ...all.filter((m) => visible.some((v) => v.key === m.key || v.key === m.parent)).flatMap((m) => m.actions.map((a) => `${m.key}.${a}`))]));
+  const clearAll = () => setMany(visible, 'SHOW', false);
 
-  const counts = Object.fromEntries(ACTIONS.map((a) => [a, all.filter((m) => has(m, a)).length])) as Record<Action, number>;
+  const modules = all.filter((m) => !m.parent);
+  const counts = Object.fromEntries(ACTIONS.map((a) => [a, modules.filter((m) => has(m, a)).length])) as Record<Action, number>;
   const total = ACTIONS.reduce((n, a) => n + counts[a], 0);
 
   return (
@@ -257,7 +261,7 @@ function PermissionMatrix({ catalog, granted, onChange, readOnly }: { catalog: P
 
       <div className="mx-6 mb-4 flex items-center gap-3 rounded-2xl border border-[#c9daf8] bg-[#eef4fe] px-4 py-3 text-sm text-ink-900">
         <Info size={18} className="shrink-0 text-[#2f6fe0]" aria-hidden />
-        <span>Read, Write and Delete require <b>Show</b>. Write and Delete also turn on Read. Turning a menu off hides it from the sidebar.</span>
+        <span>Read, Write and Delete require <b>Show</b>. Write and Delete also turn on Read. Turning a menu off hides it from the sidebar. Tabs listed under a menu can be shown or hidden one by one; a hidden tab’s accounts can’t be opened either.</span>
       </div>
 
       <div className="overflow-x-auto">
@@ -280,10 +284,10 @@ function PermissionMatrix({ catalog, granted, onChange, readOnly }: { catalog: P
               {(catalog.groups.length > 1) && (
                 <tr className="border-b border-line bg-primary-50/60">
                   <th scope="rowgroup" className="px-6 py-2.5 text-left text-xs font-bold tracking-wider text-ink-600 uppercase">
-                    {g.name} <span className="font-medium normal-case">· {g.modules.length} {g.modules.length === 1 ? 'module' : 'modules'}</span>
+                    {g.name} <span className="font-medium normal-case">· {g.modules.filter((m) => !m.parent).length} {g.modules.filter((m) => !m.parent).length === 1 ? 'module' : 'modules'}</span>
                   </th>
                   {ACTIONS.map((a) => {
-                    const mods = g.modules.filter((m) => m.actions.includes(a));
+                    const mods = g.modules.filter((m) => !m.parent && m.actions.includes(a));
                     if (!mods.length) return <td key={a} />;
                     const on = mods.filter((m) => has(m, a)).length;
                     return (
@@ -295,11 +299,14 @@ function PermissionMatrix({ catalog, granted, onChange, readOnly }: { catalog: P
                   })}
                 </tr>
               )}
-              {g.modules.map((m) => {
+              {g.modules.filter((m) => !m.parent).map((m) => {
+                const tabs = g.modules.filter((t) => t.parent === m.key);
+                const tabsOpen = !closed.has(m.key) || !!query.trim();
                 const Icon = m.icon ? ICONS[m.icon] : undefined;
                 const shown = has(m, 'SHOW');
                 return (
-                  <tr key={m.key} className="border-b border-line last:border-b-0 hover:bg-fundo/50">
+                  <Fragment key={m.key}>
+                  <tr className="border-b border-line last:border-b-0 hover:bg-fundo/50">
                     <th scope="row" className="px-6 py-3 text-left font-normal">
                       <span className="flex items-center gap-3">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-fundo text-ink-800">{Icon ? <Icon size={18} aria-hidden /> : <ShieldCheck size={18} aria-hidden />}</span>
@@ -307,17 +314,44 @@ function PermissionMatrix({ catalog, granted, onChange, readOnly }: { catalog: P
                           <span className="block font-semibold text-ink-900">{m.label}</span>
                           {m.description && <span className="block truncate text-xs text-ink-600">{m.description}</span>}
                         </span>
+                        {tabs.length > 0 && (
+                          <button type="button" aria-expanded={tabsOpen} aria-label={`Tabs of ${m.label}`} onClick={() => setClosed((c) => { const n = new Set(c); if (!n.delete(m.key)) n.add(m.key); return n; })}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink-800 hover:bg-fundo">
+                            {tabs.filter((t) => has(t, 'SHOW')).length} of {tabs.length} tabs <ChevronDown size={14} aria-hidden className={cx('transition-transform', tabsOpen && 'rotate-180')} />
+                          </button>
+                        )}
                       </span>
                     </th>
                     {ACTIONS.map((a) => (
                       <td key={a} className="px-3 py-3 text-center">
                         {m.actions.includes(a) ? (
                           <Toggle checked={has(m, a)} disabled={readOnly} dim={a !== 'SHOW' && !shown}
-                            label={`${COLUMN[a].label} ${m.label}`} onChange={(v) => onChange(setPermission(granted, m, a, v))} />
+                            label={`${COLUMN[a].label} ${m.label}`} onChange={(v) => onChange(togglePermission(granted, all, m, a, v))} />
                         ) : <span className="text-ink-400" title={`${m.label} has no ${COLUMN[a].label.toLowerCase()} action`}>—</span>}
                       </td>
                     ))}
                   </tr>
+                  {tabsOpen && tabs.map((t, i) => (
+                    <tr key={t.key} className="border-b border-line bg-fundo/30 last:border-b-0 hover:bg-fundo/60">
+                      <th scope="row" className="py-0 pr-6 pl-10 text-left font-normal">
+                        <span className="flex items-stretch gap-3">
+                          <span aria-hidden className="relative w-5 shrink-0">
+                            <span className={cx('absolute top-0 left-0 border-l border-ink-400', i === tabs.length - 1 ? 'h-1/2' : 'h-full')} />
+                            <span className="absolute top-1/2 left-0 w-full border-t border-ink-400" />
+                          </span>
+                          <span className="min-w-0 py-2.5">
+                            <span className="block font-medium text-ink-900">{t.label}</span>
+                            {t.description && <span className="block truncate text-xs text-ink-600">{t.description}</span>}
+                          </span>
+                        </span>
+                      </th>
+                      <td className="px-3 py-2.5 text-center">
+                        <Toggle size="sm" checked={has(t, 'SHOW')} disabled={readOnly} label={`Show ${t.label} in ${m.label}`} onChange={(v) => onChange(togglePermission(granted, all, t, 'SHOW', v))} />
+                      </td>
+                      <td colSpan={3} className="px-3 py-2.5 text-center text-xs text-ink-600">{i === 0 && `Read, Write and Delete follow ${m.label}`}</td>
+                    </tr>
+                  ))}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -330,7 +364,7 @@ function PermissionMatrix({ catalog, granted, onChange, readOnly }: { catalog: P
           <Check size={16} aria-hidden /> {total} {total === 1 ? 'permission' : 'permissions'} enabled
         </span>
         <span className="text-line" aria-hidden>|</span>
-        <span>{all.length} modules</span>
+        <span>{modules.length} modules</span>
         {ACTIONS.map((a) => <span key={a}>• {COLUMN[a].label}: <b className="font-semibold text-ink-800 tabular">{counts[a]}</b></span>)}
       </div>
     </Card>

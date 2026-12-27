@@ -8,6 +8,9 @@
  *   DELETE – delete records                  (DELETE)
  * READ, WRITE and DELETE need SHOW; WRITE and DELETE also need READ (you can't edit what you can't open).
  *
+ * User Management also has one row per account type (its tabs, e.g. `USERS_CUSTOMER.SHOW`). They only have SHOW: it decides
+ * whether that type can be seen at all, and what can be done with it follows READ, WRITE and DELETE of USERS.
+ *
  * The catalog is synced to the `permission_modules` collection on startup, and the role editor reads it from there.
  */
 
@@ -28,6 +31,8 @@ export interface ModuleDef {
   icon: string;
   description: string;
   actions: Action[];
+  /** Set on a tab: the key of the module it belongs to. */
+  parent?: string;
 }
 
 const ALL: Action[] = ['SHOW', 'READ', 'WRITE', 'DELETE'];
@@ -101,9 +106,22 @@ const GROUPS: { app: RoleApp; group: string; rows: Row[] }[] = [
   },
 ];
 
-export const MODULES: ModuleDef[] = GROUPS.flatMap((g, gi) =>
-  g.rows.map(([key, label, icon, actions, description], i) => ({ key, app: g.app, group: g.group, groupOrder: gi + 1, order: i + 1, label, icon, description, actions })),
-);
+/** Tabs inside a module, in the order they are shown. */
+const TABS: Record<string, Row[]> = {
+  USERS: [
+    ['USERS_TENANT_STAFF', 'Tenant staff', 'UserCog', ['SHOW'], 'Staff accounts'],
+    ['USERS_TENANT_ADMIN', 'Tenant admin', 'ShieldCheck', ['SHOW'], 'Admin accounts of this business'],
+    ['USERS_SUPER_ADMIN', 'Super admin', 'Crown', ['SHOW'], 'Platform admin accounts'],
+    ['USERS_ASTROLOGER', 'Astrologer', 'Sparkles', ['SHOW'], 'Astrologer accounts'],
+    ['USERS_CUSTOMER', 'Customer', 'Users', ['SHOW'], 'Customer accounts, also the Customers menu'],
+  ],
+};
+const tabKeys = (parent: string) => TABS[parent]!.map(([key]) => key);
+
+export const MODULES: ModuleDef[] = GROUPS.flatMap((g, gi) => g.rows.flatMap((row, i) => {
+  const def = ([key, label, icon, actions, description]: Row, order: number) => ({ key, app: g.app, group: g.group, groupOrder: gi + 1, order, label, icon, description, actions });
+  return [def(row, i + 1), ...(TABS[row[0]] ?? []).map((tab, j) => ({ ...def(tab, i + 1 + (j + 1) / 100), parent: row[0] }))];
+}));
 const BY_KEY = new Map(MODULES.map((m) => [m.key, m]));
 
 /** Every valid permission code, e.g. for the Super Admin role. */
@@ -118,8 +136,20 @@ export const ASTROLOGER_KEYS = MODULES.filter((m) => m.app === 'app' && m.group 
 export const appKeysFor = (roleCode: string) => keysOf('app').filter((k) => roleCode === 'ASTROLOGER' || !ASTROLOGER_KEYS.includes(k));
 
 /**
+ * A module that is on without any of its tabs has all of them: that is how roles saved before tabs existed are stored.
+ * (Turning off the last tab in the role editor turns the module off.)
+ */
+export function withTabs(list: string[]): string[] {
+  const added = Object.keys(TABS).flatMap((p) => {
+    const tabs = tabKeys(p).map((k) => `${k}.SHOW`);
+    return list.includes(`${p}.SHOW`) && !tabs.some((t) => list.includes(t)) ? tabs : [];
+  });
+  return added.length ? [...list, ...added] : list;
+}
+
+/**
  * Keeps only codes that exist for the role's app and applies the dependency rules
- * (no READ/WRITE/DELETE without SHOW; WRITE/DELETE turn READ on).
+ * (no READ/WRITE/DELETE without SHOW; WRITE/DELETE turn READ on; no tab without its module).
  */
 export function normalizePermissions(input: string[], app: RoleApp): string[] {
   const granted = new Map<string, Set<Action>>();
@@ -133,10 +163,12 @@ export function normalizePermissions(input: string[], app: RoleApp): string[] {
   const out: string[] = [];
   for (const [key, set] of granted) {
     if (!set.has('SHOW')) continue;
+    const { parent } = BY_KEY.get(key)!;
+    if (parent && !granted.get(parent)?.has('SHOW')) continue;
     if ((set.has('WRITE') || set.has('DELETE')) && BY_KEY.get(key)!.actions.includes('READ')) set.add('READ');
     for (const a of ACTIONS) if (set.has(a)) out.push(`${key}.${a}`);
   }
-  return out.sort();
+  return withTabs(out).sort();
 }
 
 /**
@@ -157,6 +189,27 @@ const LEGACY_MODULES: Record<string, string[]> = {
 };
 const LEGACY_ACTIONS: Record<string, Action[]> = { VIEW: ['SHOW', 'READ'], CREATE: ['SHOW', 'READ', 'WRITE'], EDIT: ['SHOW', 'READ', 'WRITE'], DELETE: ['SHOW', 'READ', 'DELETE'] };
 const LEGACY_APP_ROLES = ['CUSTOMER', 'ASTROLOGER'];
+
+// ───────── Admin accounts and roles are only for admins ─────────
+
+/** Staff (and any other account given an admin-panel role) never see admin accounts or admin roles, whatever their role says. */
+export const seesAdmins = (userType: string) => ['super_admin', 'tenant_admin'].includes(userType);
+export const ADMIN_ROLE_CODES = ['SUPER_ADMIN', 'TENANT_ADMIN'];
+export const ADMIN_TABS = ['USERS_SUPER_ADMIN', 'USERS_TENANT_ADMIN'];
+const isAdminTab = (code: string) => ADMIN_TABS.includes(code.split('.')[0]!);
+
+/** The part of `list` that works for this account type. User Management itself goes when no tab is left. */
+export function limitToAccount(list: string[], userType: string): string[] {
+  if (seesAdmins(userType)) return list;
+  const kept = list.filter((c) => !isAdminTab(c));
+  return kept.some((c) => c.startsWith('USERS_')) ? kept : kept.filter((c) => !c.startsWith('USERS.'));
+}
+
+/** Admin tabs a role already has. Someone who can't see them keeps them unchanged when saving the role. */
+export const adminTabsOf = (list: string[]) => withTabs(list).filter(isAdminTab);
+
+/** What a stored role gives access to. */
+export const rolePermissions = (role: Parameters<typeof upgradeLegacy>[0]) => withTabs(upgradeLegacy(role));
 
 export const isLegacy = (list: string[]) => list.some((c) => /\.(VIEW|CREATE|EDIT)$/.test(c) || LEGACY_MODULES[c.split('.')[0]!] !== undefined);
 

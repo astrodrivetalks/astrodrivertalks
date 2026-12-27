@@ -7,9 +7,11 @@ import { AstrologerModel } from '../catalog/catalog.models.js';
 import { withTransaction } from '../commerce/wallet.service.js';
 import { ConsultationModel } from '../consultations/consultation.model.js';
 import { resolveRoles } from '../auth/auth.service.js';
-import { missingPermissions, upgradeLegacy } from '../roles/permission-catalog.js';
+import { limitToAccount, missingPermissions, rolePermissions } from '../roles/permission-catalog.js';
+import { visibleRoles } from '../roles/role.admin.js';
 import { RoleModel } from '../roles/role.model.js';
 import { nextCode } from './counter.model.js';
+import { assertTypeVisible } from './user.access.js';
 import { UserModel } from './user.model.js';
 
 type Data = Record<string, unknown> & { password?: string; roleIds?: string[]; userType?: string };
@@ -20,10 +22,11 @@ async function assertCanAssign(req: Request, next: string[] = [], prev: string[]
   const added = [...new Set(next)].filter((id) => !prev.includes(id));
   if (!added.length) return;
   const tenantIds = isSuper(req) ? [req.tenant!.id, null] : [req.tenant!.id];
-  const roles = await RoleModel.find({ _id: { $in: added }, tenantId: { $in: tenantIds } }, { code: 1, name: 1, app: 1, permissionCodes: 1 }).lean();
+  const roles = await RoleModel.find({ $and: [visibleRoles(req)], _id: { $in: added }, tenantId: { $in: tenantIds } }, { code: 1, name: 1, app: 1, permissionCodes: 1 }).lean();
   if (roles.length !== added.length) throw AppError.badRequest('Validation failed', { roleIds: ['One of the roles no longer exists'] });
   if (isSuper(req)) return;
-  const tooHigh = roles.filter((r) => missingPermissions(req.auth!.permissions, upgradeLegacy(r)).length);
+  // Staff can only assign roles to accounts where the admin tabs of a role have no effect, so those don't count.
+  const tooHigh = roles.filter((r) => missingPermissions(req.auth!.permissions, limitToAccount(rolePermissions(r), req.auth!.userType)).length);
   if (tooHigh.length) throw AppError.forbidden(`You can't assign a role with more access than you have: ${tooHigh.map((r) => r.name).join(', ')}`);
 }
 
@@ -32,6 +35,7 @@ const withHash = async ({ password, ...rest }: Data) =>
 
 export async function beforeCreateUser(data: Data, req: Request) {
   if (data.userType === 'super_admin' && !isSuper(req)) throw AppError.forbidden('Only a Super Admin can create Super Admins');
+  assertTypeVisible(req, data.userType ?? 'customer');
   await assertCanAssign(req, data.roleIds);
   return { ...(await withHash(data)), userCode: await nextCode(req.tenant!.id, 'user', 'USR'), authProvider: data.email ? 'email' : 'mobile' };
 }
@@ -39,6 +43,8 @@ export async function beforeCreateUser(data: Data, req: Request) {
 export async function beforeUpdateUser(data: Data, req: Request) {
   const target = await UserModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id }, { tenantId: 1, userType: 1, roleIds: 1 }).lean();
   if (!target) throw AppError.notFound('User not found');
+  assertTypeVisible(req, target.userType);
+  if (data.userType) assertTypeVisible(req, data.userType);
   if (!isSuper(req)) {
     if (data.userType === 'super_admin') throw AppError.forbidden('Only a Super Admin can grant Super Admin');
     if (target.userType === 'super_admin') throw AppError.forbidden('Only a Super Admin can change a Super Admin account');

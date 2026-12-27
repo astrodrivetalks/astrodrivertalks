@@ -3,9 +3,9 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { NEW_ASTROLOGER, Redirect, editsInUserManagement } from '@/components/admin/astrologer-redirect';
-import { defaultRefs, formFields, getResource, listHref, type Field } from '@/lib/admin/resources';
+import { defaultRefs, formFields, getResource, listHref, withVisibleTypes, type Field } from '@/lib/admin/resources';
 import { humanize } from '@/lib/format';
-import { can } from '@/lib/permissions';
+import { can, seesUserType } from '@/lib/permissions';
 import { useSession } from '@/components/session/session-provider';
 import { saveResource } from '@/app/actions/admin';
 import { Card, Skeleton } from '@/components/ui';
@@ -34,13 +34,15 @@ const onlyCustomer = (fields?: Field[]) => fields?.map((f) => (
 
 function GenericNewForm({ slug }: { slug: string }) {
   const r = getResource(slug)!;
-  const withProfile = can(useSession().user, 'ASTROLOGERS', 'WRITE');
+  const { user } = useSession();
+  const withProfile = can(user, 'ASTROLOGERS', 'WRITE');
   const asked = useSearchParams().get('type');
   const fields = useMemo(() => {
     const all = formFields(r, withProfile);
     if (slug !== 'staff') return all;
-    return asked === 'customer' ? onlyCustomer(withCustomer(all)) : withCustomer(all);
-  }, [r, slug, withProfile, asked]);
+    const allowed = withVisibleTypes(withCustomer(all), (type) => seesUserType(user, type));
+    return asked === 'customer' && seesUserType(user, 'customer') ? onlyCustomer(allowed) : allowed;
+  }, [r, slug, withProfile, asked, user]);
   const refOptions = useRefOptions(fields);
   // User Management: the tab the New button was pressed on sets the account type and its role.
   const type = slug === 'staff' ? fields?.find((f) => f.name === 'userType')?.options?.find((o) => o === asked) : undefined;

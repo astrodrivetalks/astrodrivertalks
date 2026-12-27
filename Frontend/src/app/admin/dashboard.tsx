@@ -8,7 +8,7 @@ import { useApi } from '@/lib/api/use-api';
 import type { CurrentUser } from '@/lib/auth';
 import { Avatar, Card, Skeleton, StatusBadge, Stars } from '@/components/ui';
 import { formatDateTime, formatMoney, humanize } from '@/lib/format';
-import { can, moduleKey } from '@/lib/permissions';
+import { can, moduleKey, seesUserType } from '@/lib/permissions';
 import { GROUP_ORDER, RESOURCES } from '@/lib/admin/resources';
 import { ICONS } from '@/components/admin/icons';
 
@@ -56,7 +56,7 @@ export function Dashboard() {
 
 /** Home for a role without dashboard access: links to the menus it can open. */
 function Welcome({ user }: { user: CurrentUser | null }) {
-  const items = RESOURCES.filter((r) => !r.superAdminOnly && can(user, moduleKey(r.api), 'SHOW'))
+  const items = RESOURCES.filter((r) => !r.superAdminOnly && can(user, moduleKey(r.api), 'SHOW') && (!r.fixedQuery?.userType || seesUserType(user, r.fixedQuery.userType)))
     .sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
   return (
     <div className="space-y-6">

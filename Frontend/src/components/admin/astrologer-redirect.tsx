@@ -6,13 +6,13 @@ import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import type { CurrentUser } from '@/lib/auth';
 import { go } from '@/lib/nav';
-import { can } from '@/lib/permissions';
+import { can, seesUserType } from '@/lib/permissions';
 
 /**
  * Astrologers are added and edited in User Management, with their account. People who can't change accounts there keep
  * the profile form under Astrologers.
  */
-export const editsInUserManagement = (user: CurrentUser | null | undefined) => can(user, 'USERS', 'WRITE') && can(user, 'ASTROLOGERS', 'WRITE');
+export const editsInUserManagement = (user: CurrentUser | null | undefined) => can(user, 'USERS', 'WRITE') && seesUserType(user, 'astrologer') && can(user, 'ASTROLOGERS', 'WRITE');
 export const NEW_ASTROLOGER = '/admin/staff/new?type=astrologer';
 
 /** Replaces the address, so Back returns to the list and not to this page. */

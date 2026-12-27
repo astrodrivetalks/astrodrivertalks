@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { escapeRegex } from '../../shared/utils/flatten.js';
 import { AstrologerModel } from '../catalog/catalog.models.js';
 import { accountSearch, hideAstrologerContact } from './contact-privacy.js';
+import { visibleUserTypes } from './user.access.js';
 import { USER_TYPES, UserModel } from './user.model.js';
 
 /** Shown as the status of an astrologer who has no sign-in account, and accepted as a status filter. */
@@ -29,15 +30,16 @@ export async function userDirectory(req: Request) {
   const tenantId = req.tenant!.id;
   const auth = req.auth!;
   const astrologers = auth.userType === 'super_admin' || auth.permissions.includes('ASTROLOGERS.READ');
+  const types = visibleUserTypes(req).filter((t) => !userType || t === userType);
   const rx = q ? new RegExp(escapeRegex(q), 'i') : undefined;
   const profileMatch = { tenantId, ...(rx ? { $or: ['displayName', 'code', 'city', 'specializations'].map((f) => ({ [f]: rx })) } : {}) };
 
-  const accountMatch: Record<string, unknown> = { tenantId, ...(userType ? { userType } : {}), status: status ?? { $ne: 'deleted' } };
+  const accountMatch: Record<string, unknown> = { tenantId, userType: { $in: types }, status: status ?? { $ne: 'deleted' } };
   if (rx) {
     const owners = astrologers ? await AstrologerModel.distinct('userId', profileMatch) : [];
     accountMatch.$or = [...['name', 'email', 'mobile', 'userCode'].map((f) => accountSearch(req)(f, rx)), { _id: { $in: owners } }];
   }
-  const withoutAccount = astrologers && (!userType || userType === 'astrologer') && (!status || status === NO_ACCOUNT);
+  const withoutAccount = astrologers && types.includes('astrologer') && (!status || status === NO_ACCOUNT);
 
   const [result] = await UserModel.aggregate<{ items: Row[]; total: { n: number }[] }>([
     { $match: accountMatch }, // status no_account matches no account, which leaves the astrologers below

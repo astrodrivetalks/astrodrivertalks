@@ -2,7 +2,9 @@ import type { Request } from 'express';
 import type { Model } from 'mongoose';
 import { AppError } from '../../shared/errors/AppError.js';
 import { AstrologerModel } from '../catalog/catalog.models.js';
+import { visibleRoles } from '../roles/role.admin.js';
 import { RoleModel } from '../roles/role.model.js';
+import { visibleUserTypes } from '../users/user.access.js';
 import { UserModel } from '../users/user.model.js';
 
 /**
@@ -32,7 +34,9 @@ export async function lookup(req: Request, name: string) {
   const l = Object.hasOwn(LOOKUPS, name) ? LOOKUPS[name] : undefined;
   if (!l) throw AppError.notFound('Unknown list');
   const auth = req.auth!;
-  if (auth.userType !== 'super_admin' && !l.modules.some((m) => auth.permissions.includes(`${m}.READ`))) throw AppError.forbidden();
-  const rows = await l.model.find({ ...l.filter, tenantId: req.tenant!.id }, { [l.label]: 1, ...(l.code ? { [l.code]: 1 } : {}) }).sort({ [l.label]: 1 }).limit(500).lean<Record<string, unknown>[]>();
+  // User Management only gives the names of customers when its Customer tab is on.
+  const modules = name === 'customers' && !visibleUserTypes(req).includes('customer') ? l.modules.filter((m) => m !== 'USERS') : l.modules;
+  if (auth.userType !== 'super_admin' && !modules.some((m) => auth.permissions.includes(`${m}.READ`))) throw AppError.forbidden();
+  const rows = await l.model.find({ ...l.filter, ...(name === 'roles' ? visibleRoles(req) : {}), tenantId: req.tenant!.id }, { [l.label]: 1, ...(l.code ? { [l.code]: 1 } : {}) }).sort({ [l.label]: 1 }).limit(500).lean<Record<string, unknown>[]>();
   return rows.map((r) => ({ value: String(r._id), label: String(r[l.label] ?? r._id), ...(l.code ? { code: r[l.code] } : {}) }));
 }

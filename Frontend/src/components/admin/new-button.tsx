@@ -2,8 +2,8 @@
 
 import { useSearchParams } from 'next/navigation';
 import { Plus } from 'lucide-react';
-import { getResource, openTab } from '@/lib/admin/resources';
-import { can, moduleKey } from '@/lib/permissions';
+import { getResource, openTab, withVisibleTabs } from '@/lib/admin/resources';
+import { can, moduleKey, seesUserType } from '@/lib/permissions';
 import { useSession } from '@/components/session/session-provider';
 import { ButtonLink } from '@/components/ui';
 import { humanize } from '@/lib/format';
@@ -12,7 +12,8 @@ import { humanize } from '@/lib/format';
 export function NewButton({ slug, size = 'md' }: { slug: string; size?: 'sm' | 'md' }) {
   const { user } = useSession();
   const search = useSearchParams();
-  const r = getResource(slug);
+  const found = getResource(slug);
+  const r = found && withVisibleTabs(found, (type) => seesUserType(user, type));
   if (!r || r.canCreate === false || !r.fields || !can(user, moduleKey(r.api), 'WRITE')) return null;
   const tabs = r.filters?.find((f) => f.tabs);
   const type = tabs && openTab(tabs, search.get(tabs.key));

@@ -543,6 +543,13 @@ export const getResource = (slug: string) => RESOURCES.find((r) => r.slug === sl
 /** The open tab of a list: the first one when `value` isn't a tab. */
 export const openTab = (f: Filter, value: unknown) => f.options.find((o) => o === value) ?? f.options[0]!;
 
+/** User Management with only the account types this person may see, as tabs. */
+export const withVisibleTabs = (r: ResourceConfig, sees: (userType: string) => boolean): ResourceConfig => (
+  r.slug === 'staff' ? { ...r, filters: r.filters?.map((f) => (f.key === 'userType' ? { ...f, options: f.options.filter(sees) } : f)) } : r);
+/** The same for the choices of the Account type field. */
+export const withVisibleTypes = (fields: Field[] | undefined, sees: (userType: string) => boolean) =>
+  fields?.map((f) => (f.name === 'userType' ? { ...f, options: f.options?.filter(sees) } : f));
+
 /** The values a `defaultBy` field starts with while its other field has this value. */
 export function defaultRefs(f: Field, options: { value: string; code?: string }[], by: unknown): string[] {
   const code = f.defaultBy?.codes[String(by)];

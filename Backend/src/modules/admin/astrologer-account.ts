@@ -10,6 +10,7 @@ import { AstrologerModel } from '../catalog/catalog.models.js';
 import { withTransaction } from '../commerce/wallet.service.js';
 import { nextCode } from '../users/counter.model.js';
 import { CONTACT_FIELDS, hideAstrologerContact } from '../users/contact-privacy.js';
+import { assertTypeVisible } from '../users/user.access.js';
 import { beforeCreateUser, beforeUpdateUser } from '../users/user.admin.js';
 import { UserModel } from '../users/user.model.js';
 import { resources } from './resources.js';
@@ -116,6 +117,7 @@ export async function updateAstrologerAccount(req: Request) {
 
 /** An astrologer who has no sign-in account yet (or whose account no longer exists). */
 async function unlinkedProfile(req: Request) {
+  assertTypeVisible(req, 'astrologer');
   const tenantId = req.tenant!.id;
   const q = AstrologerModel.findOne({ _id: objectId.parse(req.params.profileId), tenantId });
   if (isSuper(req)) q.select(PRIVATE.map((f) => `+${f}`).join(' '));

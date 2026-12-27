@@ -4,7 +4,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { code } from '../../shared/utils/zod.js';
 import { UserModel } from '../users/user.model.js';
 import { RoleModel } from './role.model.js';
-import { missingPermissions, normalizePermissions, ROLE_APPS, type RoleApp } from './permission-catalog.js';
+import { ADMIN_ROLE_CODES, adminTabsOf, missingPermissions, normalizePermissions, ROLE_APPS, seesAdmins, withTabs, type RoleApp } from './permission-catalog.js';
 
 const s = z.string().trim();
 const permissionCodes = z.array(s.max(64)).max(500);
@@ -17,10 +17,13 @@ export const roleUpdateSchema = z.object({ name: s.min(2).max(80).optional(), de
 
 const isSuper = (req: Request) => req.auth!.userType === 'super_admin';
 
+/** Staff don't see the admin roles. */
+export const visibleRoles = (req: Request): Record<string, unknown> => (seesAdmins(req.auth!.userType) ? {} : { code: { $nin: ADMIN_ROLE_CODES } });
+
 /** A non-Super-Admin can only grant permissions they hold themselves, so nobody can raise their own access. */
 function assertCanGrant(req: Request, next: string[], prev: string[] = []) {
   if (isSuper(req)) return;
-  const extra = missingPermissions([...req.auth!.permissions, ...prev], next);
+  const extra = missingPermissions([...req.auth!.permissions, ...withTabs(prev)], next);
   if (extra.length) throw AppError.forbidden(`You can only grant permissions you have yourself. Not allowed: ${extra.slice(0, 5).join(', ')}${extra.length > 5 ? ' …' : ''}`);
 }
 
@@ -32,11 +35,12 @@ export function beforeCreateRole(data: Record<string, unknown>, req: Request) {
 }
 
 export async function beforeUpdateRole(data: Record<string, unknown>, req: Request) {
-  const role = await RoleModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id }, { isSystem: 1, app: 1, permissionCodes: 1 }).lean();
+  const role = await RoleModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id, ...visibleRoles(req) }, { isSystem: 1, app: 1, permissionCodes: 1 }).lean();
   if (!role) throw AppError.notFound('Role not found');
   if (role.isSystem && !isSuper(req)) throw AppError.forbidden('Built-in roles can only be changed by a Super Admin. Duplicate it as a custom role instead.');
   if (!data.permissionCodes) return data;
-  const perms = normalizePermissions(data.permissionCodes as string[], (role.app as RoleApp) ?? 'admin');
+  const kept = seesAdmins(req.auth!.userType) ? [] : adminTabsOf(role.permissionCodes); // not on their screen, so not theirs to remove
+  const perms = normalizePermissions([...(data.permissionCodes as string[]), ...kept], (role.app as RoleApp) ?? 'admin');
   assertCanGrant(req, perms, role.permissionCodes);
   return { ...data, permissionCodes: perms };
 }

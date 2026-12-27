@@ -6,9 +6,9 @@ import logo from '@/assets/logo.png';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { ChevronDown, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
-import { GROUP_ORDER, RESOURCES } from '@/lib/admin/resources';
+import { GROUP_ORDER, RESOURCES, type ResourceConfig } from '@/lib/admin/resources';
 import { ICONS } from './icons';
-import { can, moduleKey } from '@/lib/permissions';
+import { can, moduleKey, seesUserType } from '@/lib/permissions';
 import type { CurrentUser } from '@/lib/auth';
 
 const QUICK_CREATE = ['astrologers', 'promo-codes', 'horoscopes', 'banners', 'refunds', 'staff'];
@@ -16,7 +16,7 @@ const QUICK_CREATE = ['astrologers', 'promo-codes', 'horoscopes', 'banners', 're
 /** Menus follow the role's Show permission; the Platform group is Super Admin-only. */
 export function Sidebar({ user }: { user: CurrentUser }) {
   const isSuperAdmin = user.userType === 'super_admin';
-  const shows = (api: string) => can(user, moduleKey(api), 'SHOW');
+  const shows = (r: ResourceConfig) => can(user, moduleKey(r.api), 'SHOW') && (!r.fixedQuery?.userType || seesUserType(user, r.fixedQuery.userType));
   const quickCreate = QUICK_CREATE.filter((slug) => can(user, moduleKey(RESOURCES.find((x) => x.slug === slug)!.api), 'WRITE'));
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
@@ -24,7 +24,7 @@ export function Sidebar({ user }: { user: CurrentUser }) {
   const activeGroup = RESOURCES.find((r) => pathname.startsWith(`/admin/${r.slug}`))?.group;
   const [open, setOpen] = useState<Record<string, boolean>>(() => ({ Operations: true, ...(activeGroup ? { [activeGroup]: true } : {}) }));
 
-  const groups = GROUP_ORDER.map((g) => ({ name: g, items: RESOURCES.filter((r) => r.group === g && (r.superAdminOnly ? isSuperAdmin : shows(r.api))) })).filter((g) => g.items.length);
+  const groups = GROUP_ORDER.map((g) => ({ name: g, items: RESOURCES.filter((r) => r.group === g && (r.superAdminOnly ? isSuperAdmin : shows(r))) })).filter((g) => g.items.length);
   const linkBase = 'flex items-center gap-3 rounded-full px-4 py-2.5 font-ui text-sm transition-colors';
 
   return (
@@ -66,7 +66,7 @@ export function Sidebar({ user }: { user: CurrentUser }) {
       </div>}
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-4 pb-6" aria-label="Admin">
-        {shows('dashboard') && (
+        {can(user, 'DASHBOARD', 'SHOW') && (
           <Link href="/admin" className={`${linkBase} ${pathname === '/admin' ? 'bg-primary-500 font-semibold text-ink-900' : 'text-ink-800 hover:bg-fundo'}`}>
             <LayoutDashboard size={18} /> {!collapsed && 'Dashboard'}
           </Link>

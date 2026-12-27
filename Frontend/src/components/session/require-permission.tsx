@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useSession } from './session-provider';
-import { can, type Action } from '@/lib/permissions';
+import { can, seesUserType, type Action } from '@/lib/permissions';
 import { Card, EmptyState } from '@/components/ui';
 
 const VERB: Record<Action, string> = { SHOW: 'open', READ: 'view', WRITE: 'change', DELETE: 'delete from' };
@@ -17,8 +17,8 @@ export function NoAccess({ action = 'READ' }: { action?: Action }) {
 }
 
 /** Renders its children only when the signed-in user has the permission. The API makes the same check on every request. */
-export function RequirePermission({ module, action = 'READ', fallback, children }: { module: string; action?: Action; fallback?: ReactNode; children: ReactNode }) {
+export function RequirePermission({ module, action = 'READ', userType, fallback, children }: { module: string; action?: Action; /** For a page about one account type. */ userType?: string; fallback?: ReactNode; children: ReactNode }) {
   const { user } = useSession();
-  if (can(user, module, action)) return <>{children}</>;
+  if (can(user, module, action) && (!userType || seesUserType(user, userType))) return <>{children}</>;
   return <>{fallback === undefined ? <NoAccess action={action} /> : fallback}</>;
 }

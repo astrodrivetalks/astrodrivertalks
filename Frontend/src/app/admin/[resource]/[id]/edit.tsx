@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
-import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, isShown, listHref, type Field, type ResourceConfig } from '@/lib/admin/resources';
+import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, isShown, listHref, withVisibleTypes, type Field, type ResourceConfig } from '@/lib/admin/resources';
 import { deleteQuestion, deleteResource, photoErrors, saveResource, saveUnlinkedAstrologer, type FormState } from '@/app/actions/admin';
 import { QueryView } from '@/components/session/query-view';
 import { toApiError } from '@/lib/api/browser';
@@ -17,7 +17,7 @@ import { useRefOptions, type RefOptions } from '@/components/admin/ref-options';
 import { Cell, getPath } from '@/components/admin/cell';
 import { TicketThread } from '@/components/admin/ticket-thread';
 import { formatDateTime } from '@/lib/format';
-import { can, moduleKey } from '@/lib/permissions';
+import { can, moduleKey, seesUserType } from '@/lib/permissions';
 import { useSession } from '@/components/session/session-provider';
 import { FormMessage } from '@/components/ui/form';
 import { MfaReset } from '@/components/admin/mfa-reset';
@@ -73,7 +73,8 @@ function GenericEditView({ slug, id }: { slug: string; id: string }) {
   const editable = !!r.fields && r.canEdit !== false && can(user, moduleKey(r.api), 'WRITE');
   const deletable = r.canDelete !== false && can(user, moduleKey(r.api), 'DELETE');
   const withProfile = slug === 'staff' && editable && can(user, 'ASTROLOGERS', 'WRITE');
-  const fields = formFields(r, withProfile);
+  const allFields = formFields(r, withProfile);
+  const fields = useMemo(() => (slug === 'staff' ? withVisibleTypes(allFields, (type) => seesUserType(user, type)) : allFields), [slug, allFields, user]);
   const profile = useApi<Record<string, unknown> | null>(withProfile ? `/admin/users/${id}/astrologer` : null); // null: no profile yet
   const refOptions = useRefOptions(fields);
   const ready = !!refOptions && (!withProfile || profile.data !== undefined);

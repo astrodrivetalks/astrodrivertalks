@@ -22,7 +22,7 @@ async function Page({ params }: { params: Promise<{ resource: string }> }) {
         actions={<NewButton slug={r.slug} />}
       />
       <Suspense fallback={<Card className="p-4"><Skeleton className="mb-3 h-10" />{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="mb-2 h-12" />)}</Card>}>
-        <RequirePermission module={moduleKey(r.api)}>
+        <RequirePermission module={moduleKey(r.api)} userType={r.fixedQuery?.userType}>
           {r.slug === 'audit-logs' ? <AuditView /> : <ResourceTable slug={r.slug} />}
         </RequirePermission>
       </Suspense>

@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Eye, Pencil, Search, Trash2 } from 'lucide-react';
-import { getResource, isShown, openTab, type Filter, type ResourceConfig } from '@/lib/admin/resources';
+import { getResource, isShown, openTab, withVisibleTabs, type Filter, type ResourceConfig } from '@/lib/admin/resources';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import { toApiError } from '@/lib/api/browser';
 import { go } from '@/lib/nav';
-import { can, moduleKey } from '@/lib/permissions';
+import { can, moduleKey, seesUserType } from '@/lib/permissions';
 import { deleteQuestion, removeRecord } from '@/app/actions/admin';
 import { useSession } from '@/components/session/session-provider';
 import type { Paged } from '@/lib/api/errors';
@@ -22,7 +22,8 @@ type SP = Record<string, string | string[] | undefined>;
 const TABLE_SKELETON = <Card className="p-4"><Skeleton className="mb-3 h-10" />{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="mb-2 h-12" />)}</Card>;
 
 export function ResourceTable({ slug }: { slug: string }) {
-  const r = getResource(slug)!;
+  const { user } = useSession();
+  const r = withVisibleTabs(getResource(slug)!, (type) => seesUserType(user, type));
   const search = useSearchParams();
   const params: SP = Object.fromEntries(search.entries());
   for (const f of r.filters ?? []) if (f.tabs) params[f.key] = openTab(f, params[f.key]); // one tab is always open

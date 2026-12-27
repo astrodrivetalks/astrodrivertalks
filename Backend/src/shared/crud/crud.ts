@@ -23,6 +23,8 @@ export interface CrudResource {
   filterFields?: string[];
   /** Extra list conditions computed from the request, e.g. a date range. */
   listFilter?: (req: Request) => Record<string, unknown>;
+  /** Limits which records this person can list and open. Changes are checked in beforeCreate / beforeUpdate / remove. */
+  visibleWhen?: (req: Request) => Record<string, unknown>;
   defaultSort?: Record<string, 1 | -1>;
   /** Auto-generated human code, e.g. { field: 'code', prefix: 'CON' } */
   autoCode?: { field: string; prefix: string };
@@ -105,6 +107,7 @@ export function crudRouter(r: CrudResource) {
       const v = req.query[f];
       if (typeof v === 'string' && v !== '') filter[f] = v === 'true' ? true : v === 'false' ? false : v;
     }
+    if (r.visibleWhen) filter.$and = [r.visibleWhen(req)];
     if (q && r.searchFields?.length) {
       const rx = new RegExp(escapeRegex(q), 'i');
       const condition = r.searchCondition?.(req) ?? ((f: string) => ({ [f]: rx }));
@@ -121,7 +124,7 @@ export function crudRouter(r: CrudResource) {
   }));
 
   router.get('/:id', guard(r, 'READ'), asyncHandler(async (req, res) => {
-    const one = r.model.findOne({ _id: req.params.id, ...scopeFilter(req) }, r.projection);
+    const one = r.model.findOne({ _id: req.params.id, ...scopeFilter(req), ...r.visibleWhen?.(req) }, r.projection);
     if (restricted.length && isSuper(req)) one.select(restricted.map((f) => `+${f}`).join(' '));
     const doc = await withPopulate(one).lean();
     if (!doc) throw AppError.notFound();
