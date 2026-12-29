@@ -84,7 +84,7 @@ export async function payBooking(booking: Booking, method: PayMethod, idempotenc
 
 export async function cancelConsultation(id: string, expectedRefundMinor: number | undefined, _p: FormState, fd: FormData): Promise<FormState> {
   try {
-    await apiFetch(`/me/consultations/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: str(fd, 'reason') || undefined, expectedRefundMinor }) });
+    await apiFetch(`/me/consultations/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: str(fd, 'reason') || undefined, to: str(fd, 'to') || undefined, expectedRefundMinor }) });
   } catch (e) {
     if (e instanceof ApiError && e.code === 'REFUND_CHANGED') invalidate(); // shows the new amount
     return fail(e);

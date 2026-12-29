@@ -1,4 +1,5 @@
 import type { ClientSession, Types } from 'mongoose';
+import { directPayment, sendCancelRefund, startCancelRefund } from '../commerce/refund.service.js';
 import { currentTerms, refundNow, type CancellationTerms, type Refund } from './cancellation.js';
 import { ConsultationModel } from './consultation.model.js';
 import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
@@ -79,7 +80,7 @@ export async function book(ctx: Ctx, input: BookingInput) {
   });
 }
 
-type Cancellable = { _id: Types.ObjectId; status: string; paymentStatus: string; createdAt: Date; scheduledAt?: Date | null; astrologerSeenAt?: Date | null; cancellationTerms?: unknown };
+type Cancellable = { _id: Types.ObjectId; transactionId?: Types.ObjectId | null; status: string; paymentStatus: string; createdAt: Date; scheduledAt?: Date | null; astrologerSeenAt?: Date | null; cancellationTerms?: unknown };
 function assertCancellable(c: Cancellable | null): asserts c is Cancellable {
   if (!c) throw AppError.notFound('Consultation not found');
   if (!['requested', 'confirmed'].includes(c.status)) throw AppError.badRequest('This consultation can no longer be cancelled');
@@ -99,20 +100,25 @@ async function settle(ctx: Ctx, c: Cancellable, session?: ClientSession) {
   return { refund, parts: [['bonus', bonusBack], ['cash', refund.refundMinor - bonusBack]] as const };
 }
 
-export async function cancelQuote(ctx: Ctx, id: string): Promise<Refund> {
+/** `payBack`: the provider the refund can go back to, when the booking was paid directly. */
+export async function cancelQuote(ctx: Ctx, id: string): Promise<Refund & { payBack?: 'razorpay' | 'stripe' }> {
   const c = await ConsultationModel.findOne({ _id: id, tenantId: ctx.tenantId, customerId: ctx.userId }).lean();
   assertCancellable(c);
-  return (await settle(ctx, c)).refund;
+  const { refund } = await settle(ctx, c);
+  return { ...refund, payBack: (await directPayment(ctx.tenantId, ctx.userId, c.transactionId, refund.refundMinor))?.provider };
 }
 
-/** Customer cancellation before the session starts. The refund goes to the wallet, less the charge the booking's terms allow. */
-export async function cancel(ctx: Ctx, id: string, reason?: string, expectedRefundMinor?: number) {
-  return withTransaction(async (session) => {
+/** Customer cancellation before the session starts. The refund, less the charge the booking's terms allow, goes to the wallet or back to a direct payment. */
+export async function cancel(ctx: Ctx, id: string, input: { reason?: string; expectedRefundMinor?: number; to?: 'wallet' | 'original_method' } = {}) {
+  const { reason, expectedRefundMinor, to = 'wallet' } = input;
+  const done = await withTransaction(async (session) => {
     const c = await ConsultationModel.findOne({ _id: id, tenantId: ctx.tenantId, customerId: ctx.userId }).session(session);
     assertCancellable(c);
     const { refund, parts } = await settle(ctx, c, session);
     // The free time can run out while the customer is reading.
     if (expectedRefundMinor !== undefined && refund.refundMinor < expectedRefundMinor) throw new AppError(409, 'REFUND_CHANGED', 'The refund has changed. Check the new amount and confirm again.');
+    const payment = to === 'original_method' ? await directPayment(ctx.tenantId, ctx.userId, c.transactionId, refund.refundMinor) : null;
+    if (to === 'original_method' && !payment) throw new AppError(409, 'REFUND_CHANGED', 'This refund can’t go back to your payment method now. You can have it in your wallet.');
 
     const kept = refund.paidMinor - refund.refundMinor;
     c.status = 'cancelled';
@@ -125,13 +131,18 @@ export async function cancel(ctx: Ctx, id: string, reason?: string, expectedRefu
           idempotencyKey: `cancel:${c._id}`,
         });
       }
-      c.refund = refund;
+      // Through the wallet, so that both records stay complete.
+      const refundId = payment && await startCancelRefund({ tenantId: ctx.tenantId, userId: ctx.userId, consultationId: c._id, consultationCode: c.code, transactionId: payment.transactionId, amountMinor: refund.refundMinor }, session);
+      c.refund = { ...refund, destination: to, ...(refundId ? { refundId } : {}) };
       c.paymentStatus = kept ? 'partially_refunded' : 'refunded';
       await TransactionModel.updateOne({ _id: c.transactionId }, { $set: { status: c.paymentStatus } }, { session });
     }
     await c.save({ session });
     return c.toObject();
   });
+  if (!done.refund?.refundId) return done;
+  await sendCancelRefund(done.refund.refundId);
+  return (await ConsultationModel.findById(done._id).lean())!;
 }
 
 export async function review(ctx: Ctx, id: string, rating: number, comment?: string) {

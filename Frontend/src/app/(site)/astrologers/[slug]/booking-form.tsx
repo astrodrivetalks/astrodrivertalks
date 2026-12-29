@@ -37,7 +37,7 @@ const DURATIONS = [5, 10, 15, 20, 30, 45, 60];
 /** 60 → 1 hour, 90 → 90 minutes */
 const span = (min: number) => (min % 1440 === 0 && min ? `${min / 1440} ${min === 1440 ? 'day' : 'days'}` : min % 60 === 0 && min ? `${min / 60} ${min === 60 ? 'hour' : 'hours'}` : `${min} minutes`);
 function termsText(t: CancellationTerms, scheduled: boolean) {
-  if (t.feeType === 'none') return 'Cancel before it starts for a full refund to your wallet.';
+  if (t.feeType === 'none') return 'Cancel before it starts for a full refund.';
   const fee = `${t.feeType === 'percent' ? `${t.feeValue}%` : formatMoney(t.feeValue * 100)}${t.taxPercent ? ` + ${t.taxPercent}% ${t.taxType ?? 'tax'} on it` : ''}`;
   const noShow = `Full refund if the astrologer doesn’t come within ${t.noShowMinutes} minutes.`;
   if (!scheduled) return `Cancellation charge before it starts: ${fee}. ${noShow}`;

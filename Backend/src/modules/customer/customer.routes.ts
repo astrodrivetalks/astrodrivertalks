@@ -172,9 +172,9 @@ customerRouter.get('/consultations/:id/cancel-quote', can('APP_CONSULTATIONS.WRI
   res.json({ success: true, data: await consultations.cancelQuote(ctx(req), objectId.parse(req.params.id)) });
 }));
 customerRouter.post('/consultations/:id/cancel', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
-  const b = z.object({ reason: z.string().max(300).optional(), expectedRefundMinor: z.number().int().min(0).optional() }).parse(req.body ?? {});
+  const b = z.object({ reason: z.string().max(300).optional(), expectedRefundMinor: z.number().int().min(0).optional(), to: z.enum(['wallet', 'original_method']).optional() }).parse(req.body ?? {});
   const before = await ConsultationModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id, customerId: req.auth!.userId }).lean();
-  const after = await consultations.cancel(ctx(req), String(req.params.id), b.reason, b.expectedRefundMinor);
+  const after = await consultations.cancel(ctx(req), String(req.params.id), b);
   auditChange(req, { before, after });
   res.json({ success: true, data: after });
 }));

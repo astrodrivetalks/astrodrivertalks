@@ -8,7 +8,7 @@ export interface MyConsultation {
   customerId?: { _id: string; name: string; photoUrl?: string } | null;
 }
 /** What was, or would be, paid back for a cancelled booking: paid − charge − tax on the charge. */
-export interface CancelRefund { paidMinor: number; feeMinor: number; taxMinor: number; refundMinor: number; taxType?: string; taxPercent: number }
+export interface CancelRefund { payBack?: 'razorpay' | 'stripe'; destination?: 'wallet' | 'original_method'; returned?: boolean; paidMinor: number; feeMinor: number; taxMinor: number; refundMinor: number; taxType?: string; taxPercent: number }
 export interface CancellationTerms { feeType: 'none' | 'percent' | 'fixed'; feeValue: number; freeMinutes: number; taxType?: string; taxPercent: number; noShowMinutes: number }
 export type SessionRole = 'customer' | 'astrologer';
 /** A live session as the API reports it. remainingMs is missing until both people have joined. */

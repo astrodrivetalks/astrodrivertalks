@@ -31,7 +31,8 @@ const consultationSchema = new Schema(
     cancellationReason: String,
     // See cancellation.ts: the terms when it was booked, and what was paid back.
     cancellationTerms: { type: new Schema({ feeType: String, feeValue: Number, freeMinutes: Number, taxType: String, taxPercent: Number }, { _id: false }) },
-    refund: { type: new Schema({ paidMinor: Number, feeMinor: Number, taxMinor: Number, refundMinor: Number, taxType: String, taxPercent: Number }, { _id: false }) },
+    // `returned`: the provider refused a refund to the payment method, so it went to the wallet.
+    refund: { type: new Schema({ destination: { type: String, enum: ['wallet', 'original_method'] }, refundId: { type: Schema.Types.ObjectId, ref: 'Refund' }, returned: Boolean, paidMinor: Number, feeMinor: Number, taxMinor: Number, refundMinor: Number, taxType: String, taxPercent: Number }, { _id: false }) },
   },
   { timestamps: true, collection: 'consultations' },
 );
