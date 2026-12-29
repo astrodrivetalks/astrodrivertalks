@@ -6,15 +6,15 @@ import { Clock, LogOut } from 'lucide-react';
 import { NotFoundCard, QueryView } from '@/components/session/query-view';
 import { useSession } from '@/components/session/session-provider';
 import { AccountTitle } from '@/components/site/account-title';
-import { Alert, Avatar, Button, ButtonLink, Card, Skeleton, StatusBadge, cx } from '@/components/ui';
+import { Alert, Avatar, Button, ButtonLink, Card, Skeleton, StatusBadge } from '@/components/ui';
 import { apiFetch, invalidate, toApiError } from '@/lib/api/browser';
 import { openSessionSocket } from '@/lib/api/session-socket';
 import { useApi } from '@/lib/api/use-api';
-import { relationshipLabel } from '@/lib/account/relationships';
 import type { ChatMessage, SessionDetails, SessionState } from '@/lib/account/types';
-import { formatDate, formatDateTime, humanize } from '@/lib/format';
+import { formatDateTime, humanize } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { Chat } from './chat';
+import { SharedDetails } from './shared-details';
 
 // The call library is large, so it loads only when someone joins a call.
 const Call = dynamic(() => import('./call').then((m) => m.Call), { ssr: false, loading: () => <Skeleton className="aspect-video" /> });
@@ -86,35 +86,15 @@ function Lobby({ d, canJoin, busy, error, onJoin }: { d: SessionDetails; canJoin
   );
 }
 
-/** The people whose birth details the customer chose to share, and their question. The API sends the birth details to the astrologer only. */
-function SharedDetails({ d }: { d: SessionDetails }) {
-  return (
-    <Card className="p-5 text-sm text-ink-800">
-      {d.notes && <p className="[overflow-wrap:anywhere] whitespace-pre-line"><span className="font-semibold text-ink-900">Question:</span> {d.notes}</p>}
-      {d.birthProfiles.length > 0 && (
-        <ul className={cx('space-y-2', d.notes && 'mt-3')} aria-label="Customer details">
-          {d.birthProfiles.map(({ _id, profileName, relationship, birthDetails: b, birthPlace: at }) => (
-            <li key={_id} className="rounded-2xl bg-fundo p-3 [overflow-wrap:anywhere]">
-              <span className="font-semibold text-ink-900">{profileName}</span> ({relationship === 'self' ? 'the customer' : relationshipLabel(relationship)}): {formatDate(b.dateOfBirth)}
-              {b.localTime ? `, ${b.localTime.slice(0, 5)}` : ''} ({[b.timeAccuracy === 'unknown' ? 'time unknown' : `time ${b.timeAccuracy}`, b.timeZone].filter(Boolean).join(', ')}) · {[at.city, at.state, at.countryCode].filter(Boolean).join(', ')}
-              {at.latitude !== undefined && at.longitude !== undefined && ` (${at.latitude}, ${at.longitude})`}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
 const hasDetails = (d: SessionDetails) => d.birthProfiles.length > 0 || !!d.notes;
 
 /** The question and birth details stay in view on the right; below the session on small screens. */
 function WithDetails({ d, children }: { d: SessionDetails; children: ReactNode }) {
   if (!hasDetails(d)) return children;
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">{children}</div>
-      <aside aria-label="Question and customer details" className="min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
+      <aside aria-label="Question and customer details" className="min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-10rem)] lg:self-start lg:overflow-y-auto lg:rounded-[var(--radius-card)]">
         <SharedDetails d={d} />
       </aside>
     </div>

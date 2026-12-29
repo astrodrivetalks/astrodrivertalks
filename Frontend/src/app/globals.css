@@ -53,6 +53,9 @@ body {
 
 .tabular { font-variant-numeric: tabular-nums; }
 
+/* The page behind an open popup does not scroll. */
+html:has(dialog[open]) { overflow: hidden; }
+
 /* iPhones zoom the page when a field with text under 16px is tapped. */
 @media (pointer: coarse) {
   input.text-sm, select.text-sm, textarea.text-sm { font-size: 1rem; }
