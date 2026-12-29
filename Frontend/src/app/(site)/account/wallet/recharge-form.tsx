@@ -9,18 +9,30 @@ import { Button, cx } from '@/components/ui';
 import { FormMessage, inputCls } from '@/components/ui/form';
 import { TextField, useFieldError } from '@/components/ui/formik-fields';
 import { formatMoney } from '@/lib/format';
+import { useApi } from '@/lib/api/use-api';
+import type { PaymentOption, WalletSummary } from '@/lib/account/types';
 
+const PROVIDERS = { razorpay: ['Razorpay', 'UPI, card, netbanking or wallet'], stripe: ['Stripe', 'Indian or international card'] } as const;
 const PRESETS = [100, 200, 500, 1000, 2000, 5000];
 
 export function RechargeForm() {
   const [promo, setPromo] = useState<{ bonusMinor?: number; error?: string; for?: string }>({});
   const [checking, startCheck] = useTransition();
-  const key = useRef<string | null>(null);
+  const payment = useApi<WalletSummary>('/me/wallet').data?.payment;
+  const options = payment?.options ?? [];
+  const [chosen, setChosen] = useState<PaymentOption['provider']>();
+  const option = options.find((o) => o.provider === chosen) ?? options[0]; // the first is the default
+  const key = useRef<{ id: string; for: string } | null>(null);
   const { formik, state, setState } = useActionFormik<{ amount: number | ''; promoCode: string }, FormState>({
     initialValues: { amount: 500, promoCode: '' },
     validationSchema: rechargeSchema,
     action: recharge,
-    prepare: (fd) => { key.current ??= crypto.randomUUID(); fd.set('idempotencyKey', key.current); }, // reused if this attempt is retried
+    prepare: (fd, v) => { // the same key when this attempt is retried, a new one for another amount, code or provider
+      const wanted = `${v.amount}:${v.promoCode}:${option?.provider}`;
+      if (key.current?.for !== wanted) key.current = { id: crypto.randomUUID(), for: wanted };
+      fd.set('idempotencyKey', key.current.id);
+      if (option) fd.set('provider', option.provider);
+    },
     onResult: (r, h) => { if (r.ok) { key.current = null; setPromo({}); h.resetForm({ values: { amount: formik.values.amount, promoCode: '' } }); } },
   });
   const { amount, promoCode } = formik.values;
@@ -45,11 +57,29 @@ export function RechargeForm() {
         <TextField name="amount" id="amount" label="Or enter an amount (₹)" type="number" min={1} max={100000} step="1" inputMode="numeric"
           onChange={(e) => { setState({}); formik.setFieldValue('amount', e.target.value === '' ? '' : Number(e.target.value)); }} />
         <PromoField checking={checking} canApply={!!promoCode} applied={applied} onApply={() => startCheck(async () => setPromo({ ...(await checkPromo(promoCode.toUpperCase(), n)), for: `${promoCode.toUpperCase()}:${n}` }))} />
+        {options.length > 1 && (
+          <fieldset>
+            <legend className="text-sm font-medium text-ink-900">Pay with</legend>
+            <div className="mt-1.5 space-y-2">
+              {options.map(({ provider }) => (
+                <label key={provider} className={cx('flex cursor-pointer items-start gap-3 rounded-2xl border p-3', option?.provider === provider ? 'border-ink-900 bg-primary-50' : 'border-line')}>
+                  <input type="radio" name="provider" checked={option?.provider === provider} onChange={() => { setState({}); setChosen(provider); }} className="mt-0.5 h-4 w-4 accent-ink-900" />
+                  <span className="text-sm font-semibold text-ink-900">{PROVIDERS[provider][0]}<span className="block text-xs font-normal text-ink-600">{PROVIDERS[provider][1]}</span></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <FormMessage error={state.error} ok={state.ok} />
-        <Button type="submit" disabled={formik.isSubmitting} className="w-full" size="lg">
+        <Button type="submit" disabled={formik.isSubmitting || payment?.state === 'off'} className="w-full" size="lg">
           {formik.isSubmitting ? 'Processing…' : `Add ₹${n.toLocaleString('en-IN')}`}
         </Button>
-        <p className="text-center text-xs text-ink-600">Demo mode: payments are simulated and succeed instantly.</p>
+        {payment && (
+          <p className="text-center text-xs text-ink-600">
+            {payment.state === 'off' ? 'Adding money is not available now.' : !option ? 'Demo mode: payments are simulated and succeed instantly.'
+              : option.test ? 'Test mode: pay with test details. No real money is taken.' : `You pay securely with ${PROVIDERS[option.provider][0]}.`}
+          </p>
+        )}
       </Form>
     </FormikProvider>
   );

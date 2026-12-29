@@ -54,8 +54,11 @@ const transactionSchema = new Schema(
     netMinor: minor,
     currency: { type: String, default: 'INR' },
     promoCode: String,
+    bonusMinor: minor, // promo credit given with a recharge
     provider: String, // razorpay | stripe | wallet | demo
-    providerRef: String,
+    environment: { type: String, enum: ['sandbox', 'production'] }, // of the provider, when paid
+    providerRef: String, // razorpay: the order; stripe: the checkout session
+    paymentRef: String, // razorpay: the payment; stripe: the payment intent
     method: String, // upi | card | netbanking | wallet
     status: { type: String, enum: TRANSACTION_STATUSES, default: 'created' },
     failureReason: String,
@@ -82,6 +85,7 @@ const refundSchema = new Schema(
     destination: { type: String, enum: ['wallet', 'original_method'], default: 'wallet' },
     status: { type: String, enum: ['requested', 'under_review', 'approved', 'rejected', 'processing', 'completed', 'failed'], default: 'requested' },
     notes: String,
+    providerRef: String, // the refund at Razorpay or Stripe
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true, collection: 'refunds' },
@@ -119,10 +123,11 @@ const providerSchema = new Schema(
     methods: [String],
     priority: { type: Number, default: 1 },
     merchantId: String,
-    // Reference to a secret in GCP Secret Manager — never the secret itself.
+    // Only a note of where the keys are kept — never the secret itself. The keys are read from the backend's settings.
     secretRef: String,
     supportsRefunds: { type: Boolean, default: true },
     supportsRecurring: { type: Boolean, default: false },
+    // Set by checkProvider on every save.
     health: { type: String, enum: ['unknown', 'healthy', 'degraded', 'down'], default: 'unknown' },
     status: { type: String, enum: ['draft', 'active', 'paused', 'disabled'], default: 'draft' },
   },

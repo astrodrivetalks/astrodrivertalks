@@ -19,6 +19,8 @@ import {
   PaymentProviderModel, PayoutModel, RefundModel, TaxRuleModel, TransactionModel, TRANSACTION_STATUSES,
   WalletAccountModel, WalletLedgerModel,
 } from '../commerce/commerce.models.js';
+import { checkProvider } from '../commerce/provider.service.js';
+import { checkNewRefund, saveRefund } from '../commerce/refund.service.js';
 import { credit, withTransaction } from '../commerce/wallet.service.js';
 import { CampaignModel, CancellationPolicyModel, LoyaltyTierModel, PromoCodeModel } from '../growth/growth.models.js';
 import { BannerModel, ContentPageModel, FaqModel, HoroscopeModel, NotificationTemplateModel } from '../content/content.models.js';
@@ -183,12 +185,12 @@ export const resources: CrudResource[] = [
     deletableWhen: { filter: { status: { $in: ['requested', 'under_review', 'rejected'] } }, message: 'This refund was approved or paid, so its record must be kept.' },
     searchFields: ['code', 'notes'], filterFields: ['status', 'reason', 'destination'], populate: [userRef],
     create: z.object({
-      userId: objectId, transactionId: opt(objectId), consultationId: opt(objectId), amountMinor: money.min(1),
+      userId: objectId, transactionId: opt(objectId), transactionCode: opt(s), consultationId: opt(objectId), amountMinor: money.min(1),
       reason: opt(z.enum(['astrologer_unavailable', 'astrologer_no_show', 'technical_failure', 'duplicate_payment', 'incorrect_charge', 'service_not_delivered', 'complaint_upheld', 'other'])),
       destination: opt(z.enum(['wallet', 'original_method'])), notes: opt(s),
     }),
     update: z.object({ status: opt(z.enum(['requested', 'under_review', 'approved', 'rejected', 'processing', 'completed', 'failed'])), notes: opt(s) }),
-    beforeUpdate: (data, req) => ({ ...data, reviewedBy: req.auth!.userId }),
+    beforeCreate: checkNewRefund, beforeUpdate: saveRefund,
     afterUpdate: async (prev, next, req) => {
       // Completing a wallet refund credits the customer once (idempotent by refund id).
       if (prev?.status !== 'completed' && next.status === 'completed' && next.destination === 'wallet') {
@@ -213,13 +215,13 @@ export const resources: CrudResource[] = [
   },
   {
     name: 'payment-providers', model: PaymentProviderModel, scope: 'tenant', searchFields: ['name'], filterFields: ['status', 'provider', 'environment'],
-    defaultSort: { priority: 1 },
+    defaultSort: { priority: 1 }, beforeCreate: checkProvider, beforeUpdate: checkProvider,
     create: z.object({
       name: s.min(2), provider: z.enum(['razorpay', 'cashfree', 'stripe', 'paypal', 'other']), environment: opt(z.enum(['sandbox', 'production'])),
       countries: opt(tags), currencies: opt(tags), methods: opt(tags), priority: opt(z.number().int().min(1)), merchantId: opt(s),
       secretRef: opt(s.regex(/^projects\/.+\/secrets\/.+/, 'Use a Secret Manager path: projects/<p>/secrets/<name>')),
       supportsRefunds: opt(z.boolean()), supportsRecurring: opt(z.boolean()),
-      health: opt(z.enum(['unknown', 'healthy', 'degraded', 'down'])), status: opt(z.enum(['draft', 'active', 'paused', 'disabled'])),
+      status: opt(z.enum(['draft', 'active', 'paused', 'disabled'])),
     }),
   },
   {

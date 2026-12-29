@@ -1,4 +1,5 @@
-export interface WalletSummary { currency: string; balanceMinor: number; bonusMinor: number; totalMinor: number }
+export interface WalletSummary { currency: string; balanceMinor: number; bonusMinor: number; totalMinor: number; payment?: { state: 'on' | 'demo' | 'off'; options: PaymentOption[] } }
+export interface PaymentOption { provider: 'razorpay' | 'stripe'; test: boolean }
 export interface LedgerEntry { _id: string; direction: 'credit' | 'debit'; category: string; balanceType: 'cash' | 'bonus'; amountMinor: number; balanceAfterMinor: number; description?: string; createdAt: string }
 export interface MyConsultation {
   _id: string; code: string; type: 'chat' | 'audio' | 'video'; mode: 'instant' | 'scheduled'; scheduledAt?: string; durationMinutes: number;

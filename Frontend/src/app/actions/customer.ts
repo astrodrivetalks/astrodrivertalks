@@ -6,6 +6,7 @@ import { apiFetch, invalidate } from '@/lib/api/browser';
 import { CITIES } from '@/lib/account/cities';
 import type { BirthProfile } from '@/lib/account/types';
 import { go } from '@/lib/nav';
+import { goToStripe, payWithRazorpay, type Checkout } from '@/lib/payments/checkout';
 
 const randomUUID = () => crypto.randomUUID();
 const redirect = (url: string) => { invalidate(); go(url); };
@@ -28,9 +29,16 @@ export async function recharge(_p: FormState, fd: FormData): Promise<FormState> 
   const promoCode = str(fd, 'promoCode') || undefined;
   if (!Number.isFinite(amountMinor) || amountMinor < 100) return { fieldErrors: { amount: 'Enter an amount of at least ₹1.' } };
   try {
-    const r = await apiFetch<{ bonusMinor: number }>('/me/wallet/recharge', {
-      method: 'POST', body: JSON.stringify({ amountMinor, promoCode, idempotencyKey: str(fd, 'idempotencyKey') || randomUUID() }),
+    const r = await apiFetch<{ bonusMinor: number; checkout?: Checkout }>('/me/wallet/recharge', {
+      method: 'POST', body: JSON.stringify({ amountMinor, promoCode, provider: str(fd, 'provider') || undefined, idempotencyKey: str(fd, 'idempotencyKey') || randomUUID() }),
     });
+    if (r.checkout?.provider === 'stripe') { goToStripe(r.checkout.url); return { ok: 'Opening the payment page…' }; }
+    if (r.checkout) {
+      const paid = await payWithRazorpay(r.checkout);
+      if (!paid) return { error: 'The payment was not completed. No money was added.' };
+      try { await apiFetch('/me/wallet/recharge/confirm', { method: 'POST', body: JSON.stringify(paid) }); }
+      catch { return { error: 'We could not confirm your payment yet. If money was taken, press Add again: you will not be charged twice.' }; }
+    }
     invalidate();
     const amt = (amountMinor / 100).toLocaleString('en-IN');
     return { ok: r.bonusMinor > 0 ? `₹${amt} added, plus ₹${(r.bonusMinor / 100).toLocaleString('en-IN')} bonus.` : `₹${amt} added to your wallet.` };

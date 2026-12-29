@@ -45,6 +45,7 @@ const VERBS: Record<string, { crud: Crud; verb: string }> = {
   review: { crud: 'create', verb: 'review' },
   reset: { crud: 'update', verb: 'mfa-reset' },
   recharge: { crud: 'create', verb: 'recharge' },
+  confirm: { crud: 'update', verb: 'recharge-paid' },
 };
 const AUTH: Record<string, { crud: Crud; verb: string }> = {
   '/auth/register': { crud: 'create', verb: 'register' },
@@ -68,6 +69,7 @@ export function auditRoute(method: string, path: string): AuditRoute | undefined
     return a && { module: BY_KEY.get('AUTH')!, resourceType: 'auth', ...a };
   }
   if (seg.at(-1) === 'promo-check') return undefined; // a POST that only looks up a discount
+  if (area === 'me' && name === 'wallet' && seg.at(-1) === 'sync') return undefined; // runs on every wallet visit
   // Live sessions: sync runs every few seconds, and each chat message is already stored with its sender and time.
   if (area === 'me' && name === 'consultations' && ['sync', 'messages'].includes(seg.at(-1)!)) return undefined;
   let key: string | undefined;

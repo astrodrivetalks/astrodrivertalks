@@ -210,7 +210,7 @@ export const RESOURCES: ResourceConfig[] = [
   },
   {
     slug: 'refunds', api: 'refunds', label: 'Refunds', singular: 'Refund', group: 'Finance', icon: 'Undo2',
-    description: 'Review and approve refund requests. Completing a wallet refund credits the customer.', titleKey: 'code',
+    description: 'Review and approve refund requests. Completing a refund sends the money.', titleKey: 'code',
     columns: [
       { key: 'code', label: 'Code', type: 'mono' }, { key: 'userId', label: 'Customer', type: 'ref', refLabel: 'name' }, { key: 'reason', label: 'Reason', type: 'status' },
       { key: 'amountMinor', label: 'Amount', type: 'money', align: 'right' }, { key: 'destination', label: 'To' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Requested', type: 'date' },
@@ -220,7 +220,8 @@ export const RESOURCES: ResourceConfig[] = [
       { name: 'userId', label: 'Customer', type: 'ref', lookup: 'customers', required: true, createOnly: true },
       { name: 'amountMinor', label: 'Amount (₹)', type: 'money', required: true, createOnly: true },
       { name: 'reason', label: 'Reason', type: 'select', createOnly: true, options: ['astrologer_unavailable', 'astrologer_no_show', 'technical_failure', 'duplicate_payment', 'incorrect_charge', 'service_not_delivered', 'complaint_upheld', 'other'] },
-      { name: 'destination', label: 'Refund to', type: 'select', options: ['wallet', 'original_method'], createOnly: true },
+      { name: 'destination', label: 'Refund to', type: 'select', options: ['wallet', 'original_method'], createOnly: true, help: 'Original method sends it back through Razorpay or Stripe.' },
+      { name: 'transactionCode', label: 'Wallet recharge code', type: 'text', createOnly: true, placeholder: 'TXN000123', help: 'Needed for a refund to the original method.' },
       { name: 'status', label: 'Status', type: 'select', options: ['requested', 'under_review', 'approved', 'rejected', 'processing', 'completed', 'failed'] },
       { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
     ],
@@ -245,7 +246,7 @@ export const RESOURCES: ResourceConfig[] = [
   },
   {
     slug: 'payment-providers', api: 'payment-providers', label: 'Payment providers', singular: 'Payment provider', group: 'Finance', icon: 'CreditCard',
-    description: 'Gateway accounts and routing. Secrets stay in Secret Manager.', titleKey: 'name',
+    description: 'The active provider with the lowest priority number is the default. Saving checks the connection and updates Health. Keys are kept in the backend’s settings, never here.', titleKey: 'name',
     columns: [
       { key: 'name', label: 'Name', type: 'strong' }, { key: 'provider', label: 'Provider', type: 'status' }, { key: 'environment', label: 'Env', type: 'status' },
       { key: 'currencies', label: 'Currencies', type: 'tags' }, { key: 'priority', label: 'Priority', type: 'number' }, { key: 'health', label: 'Health', type: 'status' }, { key: 'status', label: 'Status', type: 'status' },
@@ -253,12 +254,12 @@ export const RESOURCES: ResourceConfig[] = [
     filters: [{ key: 'status', label: 'Status', options: ['draft', 'active', 'paused', 'disabled'] }],
     fields: [
       { name: 'name', label: 'Name', type: 'text', required: true }, { name: 'provider', label: 'Provider', type: 'select', options: ['razorpay', 'cashfree', 'stripe', 'paypal', 'other'], required: true },
-      { name: 'environment', label: 'Environment', type: 'select', options: ['sandbox', 'production'] }, { name: 'priority', label: 'Routing priority', type: 'number' },
+      { name: 'environment', label: 'Environment', type: 'select', options: ['sandbox', 'production'], help: 'Production takes real money, with the live keys.' }, { name: 'priority', label: 'Routing priority', type: 'number' },
       { name: 'countries', label: 'Countries', type: 'tags', placeholder: 'IN, SG' }, { name: 'currencies', label: 'Currencies', type: 'tags', placeholder: 'INR' },
       { name: 'methods', label: 'Payment methods', type: 'tags', placeholder: 'upi, card, netbanking' }, { name: 'merchantId', label: 'Merchant / account ID', type: 'text' },
       { name: 'secretRef', label: 'Secret Manager reference', type: 'text', wide: true, placeholder: 'projects/<project>/secrets/<name>', help: 'Never paste API secrets here.' },
       { name: 'supportsRefunds', label: 'Supports refunds', type: 'boolean' }, { name: 'supportsRecurring', label: 'Supports recurring', type: 'boolean' },
-      { name: 'health', label: 'Health', type: 'select', options: ['unknown', 'healthy', 'degraded', 'down'] }, { name: 'status', label: 'Status', type: 'select', options: ['draft', 'active', 'paused', 'disabled'] },
+      { name: 'status', label: 'Status', type: 'select', options: ['draft', 'active', 'paused', 'disabled'], help: 'Customers can pay with it only while it is active.' },
     ],
   },
   {

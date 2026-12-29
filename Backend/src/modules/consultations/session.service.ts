@@ -80,14 +80,15 @@ export function view(c: Consultation, role: Role) {
   };
 }
 
-/** Everything the session page needs before joining. The birth details are the ones the customer chose to share. */
+/** Everything the session page needs, before joining and afterwards. The birth details are the ones the customer chose to share; the astrologer
+ * also sees them in the history of a completed session, but not of one that was cancelled or missed. */
 export async function details(ctx: Ctx, id: string) {
   const { c, role } = await load(ctx, id);
   const shared = c.birthProfileIds?.length ? c.birthProfileIds : c.birthProfileId ? [c.birthProfileId] : [];
   const [astrologer, customer, birthProfiles] = await Promise.all([
     AstrologerModel.findById(c.astrologerId, { displayName: 1, photoUrl: 1 }).lean(),
     UserModel.findById(c.customerId, { name: 1, photoUrl: 1 }).lean(),
-    role === 'astrologer' && shared.length && OPEN.includes(c.status)
+    role === 'astrologer' && shared.length && [...OPEN, 'completed'].includes(c.status)
       ? BirthProfileModel.find({ _id: { $in: shared }, tenantId: ctx.tenantId, userId: c.customerId, deletedAt: null }, { profileName: 1, relationship: 1, birthDetails: 1, birthPlace: 1 }).sort({ createdAt: 1 }).lean()
       : [],
   ]);

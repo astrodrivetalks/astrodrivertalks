@@ -14,6 +14,7 @@ import { masterRouter } from './modules/astrology-master/master.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { publicRouter } from './modules/public/public.routes.js';
 import { customerRouter } from './modules/customer/customer.routes.js';
+import { paymentRouter } from './modules/commerce/payment.routes.js';
 import { uploadRouter } from './modules/uploads/upload.routes.js';
 
 export function createApp() {
@@ -23,7 +24,8 @@ export function createApp() {
 
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
-  app.use(express.json({ limit: '100kb' }));
+  // Payment providers sign the exact bytes they send, so those are kept for checking.
+  app.use(express.json({ limit: '100kb', verify: (req, _res, buf) => { if (req.url?.includes('/payments/')) (req as { rawBody?: Buffer }).rawBody = buf; } }));
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/health' } }));
 
   app.use('/health', healthRouter);
@@ -40,6 +42,7 @@ export function createApp() {
   api.use('/public', publicRouter);
   api.use('/me', customerRouter);
   api.use('/uploads', uploadRouter);
+  api.use('/payments', paymentRouter);
   api.use('/admin', adminRouter);
   app.use(env.API_PREFIX || '/', api);
 

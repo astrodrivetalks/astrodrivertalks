@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { authenticate, requirePermission as can } from '../auth/auth.middleware.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
@@ -7,7 +8,10 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { flatten } from '../../shared/utils/flatten.js';
 import { objectId } from '../../shared/utils/zod.js';
 import { TransactionModel, WalletLedgerModel } from '../commerce/commerce.models.js';
-import { credit, getOrCreateWallet, withTransaction } from '../commerce/wallet.service.js';
+import { env } from '../../config/environment.js';
+import { payments } from '../commerce/provider.service.js';
+import * as recharges from '../commerce/recharge.service.js';
+import { getOrCreateWallet } from '../commerce/wallet.service.js';
 import { PromoCodeModel } from '../growth/growth.models.js';
 import { ConsultationModel } from '../consultations/consultation.model.js';
 import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
@@ -28,8 +32,8 @@ const ctx = (req: Parameters<typeof authenticate>[0]) => ({ tenantId: req.tenant
 const page = z.object({ page: z.coerce.number().int().min(1).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
 customerRouter.get('/wallet', can('APP_WALLET.READ'), asyncHandler(async (req, res) => {
-  const w = await getOrCreateWallet(req.tenant!.id, req.auth!.userId);
-  res.json({ success: true, data: { currency: w!.currency, balanceMinor: w!.balanceMinor, bonusMinor: w!.bonusMinor, totalMinor: w!.balanceMinor + w!.bonusMinor } });
+  const [w, { state, options }] = await Promise.all([getOrCreateWallet(req.tenant!.id, req.auth!.userId), payments(req.tenant!.id)]);
+  res.json({ success: true, data: { currency: w!.currency, balanceMinor: w!.balanceMinor, bonusMinor: w!.bonusMinor, totalMinor: w!.balanceMinor + w!.bonusMinor, payment: { state, options: options.map((o) => ({ provider: o.provider, test: o.environment === 'sandbox' })) } } });
 }));
 
 customerRouter.get('/wallet/ledger', can('APP_WALLET.READ'), asyncHandler(async (req, res) => {
@@ -43,7 +47,7 @@ customerRouter.get('/wallet/ledger', can('APP_WALLET.READ'), asyncHandler(async 
 }));
 
 /** Validates a promo code against an amount; returns the discount the server will apply. */
-async function evaluatePromo(tenantId: Parameters<typeof credit>[0]['tenantId'], code: string | undefined, amountMinor: number, appliesTo: string) {
+async function evaluatePromo(tenantId: Types.ObjectId, code: string | undefined, amountMinor: number, appliesTo: string) {
   if (!code) return { discountMinor: 0 };
   const now = new Date();
   const p = await PromoCodeModel.findOne({ tenantId, code: code.toUpperCase(), status: 'active' }).lean();
@@ -63,40 +67,32 @@ customerRouter.post('/wallet/promo-check', can('APP_WALLET.WRITE'), asyncHandler
   res.json({ success: true, data: { discountMinor, bonusMinor: discountMinor } });
 }));
 
-/**
- * Wallet recharge. DEMO PROVIDER: the payment is marked successful immediately.
- * Replace with a real provider order + signed webhook confirmation before going live.
- */
+/** Wallet recharge. With a payment provider this returns `checkout`, to open its payment window; the money is added after `confirm`. */
 customerRouter.post('/wallet/recharge', can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({
     amountMinor: z.number().int().min(100, 'Minimum ₹1').max(10_000_000),
     promoCode: z.string().trim().optional(),
     idempotencyKey: z.string().min(8).max(80).optional(),
+    provider: z.enum(['razorpay', 'stripe']).optional(), // the default one when left out
   }).parse(req.body);
-  const key = b.idempotencyKey ?? crypto.randomUUID();
   const { discountMinor, promo } = await evaluatePromo(req.tenant!.id, b.promoCode, b.amountMinor, 'wallet_recharge');
+  // Back to the site the request came from, if it is ours.
+  const site = env.CORS_ORIGINS.find((o) => o === req.header('origin')) ?? env.CORS_ORIGINS[0] ?? '';
+  const result = await recharges.start(ctx(req), { amountMinor: b.amountMinor, bonusMinor: discountMinor, promoCode: promo?.code, key: b.idempotencyKey ?? crypto.randomUUID(), provider: b.provider, returnTo: `${site}/account/wallet` });
+  auditChange(req, { after: result.transaction });
+  res.status(201).json({ success: true, data: result });
+}));
 
-  const result = await withTransaction(async (session) => {
-    const dup = await TransactionModel.findOne({ tenantId: req.tenant!.id, idempotencyKey: key }).session(session);
-    if (dup) return dup.toObject();
-    const [txn] = await TransactionModel.create([{
-      tenantId: req.tenant!.id, code: await nextCode(req.tenant!.id, 'transactions', 'TXN'), userId: req.auth!.userId,
-      type: 'wallet_recharge', grossMinor: b.amountMinor, discountMinor: 0, netMinor: b.amountMinor, currency: 'INR',
-      promoCode: promo?.code, provider: 'demo', providerRef: `demo_${crypto.randomBytes(6).toString('hex')}`, method: 'upi',
-      status: 'successful', idempotencyKey: key,
-    }], { session });
-    await credit({ tenantId: req.tenant!.id, userId: req.auth!.userId, amountMinor: b.amountMinor, category: 'recharge', session,
-      reference: { type: 'transaction', id: String(txn._id) }, description: `Wallet recharge ${txn.code}`, idempotencyKey: `recharge:${key}` });
-    if (discountMinor > 0) {
-      // Promo value is granted as bonus balance (spent first on consultations).
-      await credit({ tenantId: req.tenant!.id, userId: req.auth!.userId, amountMinor: discountMinor, category: 'bonus', balanceType: 'bonus', session,
-        reference: { type: 'promo', id: promo!.code }, description: `Promo ${promo!.code} bonus`, idempotencyKey: `recharge:${key}` });
-      await PromoCodeModel.updateOne({ _id: promo!._id }, { $inc: { usedCount: 1 } }, { session });
-    }
-    return txn.toObject();
-  });
-  auditChange(req, { after: result });
-  res.status(201).json({ success: true, data: { transaction: result, bonusMinor: discountMinor, demo: true } });
+customerRouter.post('/wallet/recharge/confirm', can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
+  const id = z.string().min(5).max(100);
+  const b = z.object({ orderId: id, paymentId: id, signature: z.string().max(200) }).parse(req.body);
+  const transaction = await recharges.confirm(ctx(req), b);
+  auditChange(req, { after: transaction });
+  res.json({ success: true, data: { transaction, bonusMinor: transaction.bonusMinor } });
+}));
+
+customerRouter.post('/wallet/sync', can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await recharges.sync(ctx(req)) });
 }));
 
 customerRouter.get('/transactions', can('APP_WALLET.READ'), asyncHandler(async (req, res) => {

@@ -41,6 +41,21 @@ const schema = z.object({
   LIVEKIT_URL: z.string().trim().optional().transform((v) => v || undefined).pipe(z.string().regex(/^wss?:\/\//, 'Must start with wss://').optional()),
   LIVEKIT_API_KEY: z.string().trim().optional().transform((v) => v || undefined),
   LIVEKIT_API_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  // Payments. Admin → Payment providers sets which provider is used, and whether it uses the test (sandbox) or live (production) keys.
+  RAZORPAY_TEST_KEY_ID: z.string().trim().optional().transform((v) => v || undefined),
+  RAZORPAY_TEST_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  RAZORPAY_LIVE_KEY_ID: z.string().trim().optional().transform((v) => v || undefined),
+  RAZORPAY_LIVE_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  /** Used for the environment whose own keys are missing, if they are of that kind. */
+  RAZORPAY_KEY_ID: z.string().trim().optional().transform((v) => v || undefined),
+  RAZORPAY_KEY_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  STRIPE_TEST_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  STRIPE_LIVE_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  STRIPE_SECRET_KEY: z.string().trim().optional().transform((v) => v || undefined),
+  /** Shown by Stripe after adding the webhook. */
+  STRIPE_WEBHOOK_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  /** Chosen by you when adding the webhook in the Razorpay dashboard. */
+  RAZORPAY_WEBHOOK_SECRET: z.string().trim().optional().transform((v) => v || undefined),
   // File uploads (Supabase Storage). The URL may come from the name Supabase's own setup page uses.
   SUPABASE_URL: z.string().trim().optional().transform((v) => (v || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || '').replace(/\/+$/, '') || undefined),
   /** The secret key (sb_secret_… or the old service_role key). It has full access to the project: never send it to a client. */

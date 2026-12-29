@@ -4,6 +4,7 @@ import { AccountTitle } from '@/components/site/account-title';
 import { Card, Skeleton } from '@/components/ui';
 import { RequirePermission } from '@/components/session/require-permission';
 import { Balance, Ledger } from './views';
+import { PaymentCheck } from './payment-check';
 import { RechargeForm } from './recharge-form';
 
 export const metadata: Metadata = { title: 'Wallet' };
@@ -16,6 +17,7 @@ export default function WalletPage() {
     <>
       <AccountTitle title="Wallet" sub="Pay for consultations per minute. Refunds come back here." />
       <RequirePermission module="APP_WALLET">
+      <RequirePermission module="APP_WALLET" action="WRITE" fallback={null}><PaymentCheck /></RequirePermission>
       <Balance />
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
         <RequirePermission module="APP_WALLET" action="WRITE" fallback={null}><Card className="p-6 xl:self-start">
