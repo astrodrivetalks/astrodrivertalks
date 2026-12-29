@@ -11,7 +11,7 @@ import { withTransaction } from '../commerce/wallet.service.js';
 import { nextCode } from '../users/counter.model.js';
 import { CONTACT_FIELDS, hideAstrologerContact } from '../users/contact-privacy.js';
 import { assertTypeVisible } from '../users/user.access.js';
-import { beforeCreateNewUser, beforeCreateUser, beforeUpdateUser } from '../users/user.admin.js';
+import { beforeCreateNewUser, beforeCreateUser, beforeEditUser } from '../users/user.admin.js';
 import { UserModel } from '../users/user.model.js';
 import { resources } from './resources.js';
 
@@ -98,7 +98,7 @@ export async function updateAstrologerAccount(req: Request) {
   const [before, prev] = await Promise.all([UserModel.findOne({ _id: id, tenantId }).lean(), ownProfile(tenantId, id).lean()]);
   if (!before) throw AppError.notFound('User not found');
   const { account, profile } = parse(req, accountSchema.partial(), prev ? profileSchema.partial() : profileSchema);
-  const userData = await beforeUpdateUser(account, req);
+  const userData = await beforeEditUser(account, req);
   await assertFree(tenantId, account, profile, id, prev?._id);
   const code = prev ? undefined : await nextCode(tenantId, 'astrologers', 'AST');
   const user = await withTransaction(async (session) => {

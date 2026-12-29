@@ -39,14 +39,14 @@ export async function getSigns() {
 export type AstrologerQuery = { q?: string; specialization?: string; language?: string; type?: string; online?: string; sort?: string; page?: string };
 export async function getAstrologers(query: AstrologerQuery & { featured?: string; limit?: string } = {}) {
   'use cache';
-  cacheLife('minutes');
+  cacheLife('seconds'); // online / offline has to follow the astrologer's login
   const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v) as [string, string][]).toString();
   return api<Paged<PublicAstrologer>>(`/public/astrologers${qs ? `?${qs}` : ''}`);
 }
 
 export async function getAstrologer(slug: string) {
   'use cache';
-  cacheLife('minutes');
+  cacheLife('seconds'); // online / offline has to follow the astrologer's login
   return orNull(api<{ astrologer: PublicAstrologer; reviews: Review[] }>(`/public/astrologers/${encodeURIComponent(slug)}`));
 }
 

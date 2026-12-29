@@ -62,9 +62,9 @@ const otherValues = (record: Record<string, unknown>) => Object.fromEntries(
   [['email', 'astrologer.email'], ['mobile', 'astrologer.phone']].map(([f, p]) => [f, getPath(record, p)]).filter(([f, v]) => v && v !== record[f as string]),
 ) as Record<string, string>;
 
-/** A customer opened in User Management keeps their type unless it is changed, and may have signed up without an email. */
+/** A customer opened in User Management keeps their type unless it is changed. */
 const forCustomer = (fields?: Field[]) => fields?.map((f) => (
-  f.name === 'userType' ? { ...f, options: ['customer', ...f.options!] } : f.name === 'email' ? { ...f, required: false } : f));
+  f.name === 'userType' ? { ...f, options: ['customer', ...f.options!] } : f));
 
 function GenericEditView({ slug, id }: { slug: string; id: string }) {
   const r = getResource(slug)!;

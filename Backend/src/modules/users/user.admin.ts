@@ -62,10 +62,14 @@ async function withOneRole(data: Data, req: Request, prev?: { userType: string; 
 const withHash = async ({ password, ...rest }: Data) =>
   (password ? { ...rest, passwordHash: await argon2.hash(password, { type: argon2.argon2id }) } : rest) as Record<string, unknown>;
 
+function assertContact({ email, mobile }: Data) {
+  const missing = { ...(email ? {} : { email: ['Email is required'] }), ...(mobile ? {} : { mobile: ['Mobile is required'] }) };
+  if (Object.keys(missing).length) throw AppError.badRequest('Validation failed', missing);
+}
+
 /** The New user form: an email and a mobile are both needed. An astrologer listed earlier can still get an account with one. */
 export async function beforeCreateNewUser(input: Data, req: Request) {
-  const missing = { ...(input.email ? {} : { email: ['Email is required'] }), ...(input.mobile ? {} : { mobile: ['Mobile is required'] }) };
-  if (Object.keys(missing).length) throw AppError.badRequest('Validation failed', missing);
+  assertContact(input);
   return beforeCreateUser(input, req);
 }
 
@@ -75,6 +79,14 @@ export async function beforeCreateUser(input: Data, req: Request) {
   assertTypeVisible(req, data.userType ?? 'customer');
   await assertCanAssign(req, data.roleIds);
   return { ...(await withHash(data)), userCode: await nextCode(req.tenant!.id, 'user', 'USR'), authProvider: data.email ? 'email' : 'mobile' };
+}
+
+/** The Edit form: the account must have both after the change. Not checked for people who can't see or set an astrologer's. */
+export async function beforeEditUser(input: Data, req: Request) {
+  const data = await beforeUpdateUser(input, req);
+  const saved = await UserModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id }, { userType: 1, email: 1, mobile: 1 }).lean();
+  if (saved && (isSuper(req) || saved.userType !== 'astrologer')) assertContact({ email: input.email ?? saved.email, mobile: input.mobile ?? saved.mobile });
+  return data;
 }
 
 export async function beforeUpdateUser(input: Data, req: Request) {

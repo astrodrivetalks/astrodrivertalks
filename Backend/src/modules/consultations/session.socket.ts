@@ -9,6 +9,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { toAppError } from '../../shared/middleware/errorHandler.js';
 import { objectId } from '../../shared/utils/zod.js';
 import { allows, authorizeToken } from '../auth/auth.middleware.js';
+import { watchOnline } from '../catalog/online.socket.js';
 import { findTenant } from '../tenants/tenant.middleware.js';
 import { ConsultationModel } from './consultation.model.js';
 import { ConsultationMessageModel } from './message.model.js';
@@ -22,6 +23,7 @@ import * as sessions from './session.service.js';
  *   to the client:   { type: 'state', session, messages } on joining, on changes and every few seconds
  *                    { type: 'message', message }       a new message; for its sender this is also the confirmation
  *                    { type: 'error', id, code, message }
+ * A first frame { type: 'watch', tenant } needs no sign-in: it only shows who is online (catalog/online.socket.ts).
  * Close codes: 4401 sign in again, 4403 refused. Clients that can't use a socket call POST /me/consultations/:id/sync instead.
  */
 const TICK_MS = 8_000; // well under the time after which a silent person counts as away
@@ -29,6 +31,7 @@ const JOIN_WITHIN_MS = 10_000;
 const MESSAGES_PER_MINUTE = 120;
 
 const joinFrame = z.object({ type: z.literal('join'), token: z.string().min(1).max(8_000), tenant: z.string().max(100).optional(), consultationId: objectId.toLowerCase() });
+const watchFrame = z.object({ type: z.literal('watch'), tenant: z.string().max(100).optional() });
 const messageFrame = z.object({ type: z.literal('message'), id: objectId.toLowerCase(), body: z.string().trim().min(1).max(2000) });
 
 interface Client {
@@ -165,6 +168,7 @@ async function receive(client: Client, frame: unknown) {
 
 function onConnection(ws: WebSocket, req: IncomingMessage) {
   let client: Client | undefined;
+  let watching = false;
   let waiting = 0;
   let queue = Promise.resolve(); // one frame at a time, in the order they came
   const late = setTimeout(() => ws.close(4401, 'JOIN_TIMEOUT'), JOIN_WITHIN_MS);
@@ -175,10 +179,17 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
     waiting++;
     queue = queue.then(async () => {
       if (ws.readyState !== WebSocket.OPEN) return;
+      if (watching) return ws.close(1008); // nothing more is expected
       const frame: unknown = JSON.parse(String(data));
       if (client) return receive(client, frame);
       clearTimeout(late);
-      client = await join(ws, req.headers.host?.replace(/:\d+$/, '').toLowerCase(), frame);
+      const host = req.headers.host?.replace(/:\d+$/, '').toLowerCase();
+      const watch = watchFrame.safeParse(frame);
+      if (watch.success) {
+        watching = true;
+        return watchOnline(ws, (await findTenant(watch.data.tenant, host)).id);
+      }
+      client = await join(ws, host, frame);
     }).catch((err) => (err instanceof SyntaxError || err instanceof z.ZodError ? ws.close(1008) : closeFor(ws, err))).finally(() => { waiting--; });
   });
 }

@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { ArrowRight, BadgeCheck, Lock, MessageCircle, Search, Sparkles, Wallet } from 'lucide-react';
 import { getAstrologers, getBanners, getFaqs, getHoroscopes, getServices, getSigns, safe, SIGN_GLYPH } from '@/lib/site/data';
 import { AstrologerCard } from '@/components/site/astrologer-card';
+import { OnlineCount } from '@/components/site/online-status';
 import { Section } from '@/components/site/section';
 import { ButtonLink, Skeleton } from '@/components/ui';
 import { formatDate, formatMoney, humanize } from '@/lib/format';
@@ -13,7 +14,6 @@ async function HomeContent() {
     safe(() => getSigns()), safe(() => getHoroscopes()), safe(() => getServices()), safe(() => getFaqs()),
   ]);
   const h = hero?.[0];
-  const online = astrologers?.items.filter((a) => a.isOnline).length ?? 0;
 
   return (
     <main>
@@ -24,7 +24,7 @@ async function HomeContent() {
         <div className="relative mx-auto grid grid-cols-1 w-full max-w-6xl gap-12 px-5 py-20 lg:grid-cols-[1.25fr_1fr] lg:py-24">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-xs font-semibold text-ink-800">
-              <span className="h-2 w-2 rounded-full bg-success" aria-hidden /> {online} astrologers online now
+              <span className="h-2 w-2 rounded-full bg-success" aria-hidden /> <span><OnlineCount items={(astrologers?.items ?? []).map(({ _id, isOnline }) => ({ _id, isOnline }))} /> astrologers online now</span>
             </span>
             <h1 className="mt-6 font-display text-5xl leading-[1.05] font-extrabold tracking-tight text-ink-900 md:text-6xl">
               {h?.title ?? 'Talk to trusted astrologers'}

@@ -25,9 +25,9 @@ export function NewForm({ slug }: { slug: string }) {
 /** Which new records can have a profile photo. In User Management it depends on the account type. */
 const PHOTO: Record<string, true | string[]> = { staff: ['astrologer', 'customer'], astrologers: true };
 
-/** User Management can also add a customer. Every new account needs an email and a mobile; older ones may lack one. */
-const forNewUser = (fields?: Field[]) => fields?.map((f) => (
-  f.name === 'userType' ? { ...f, options: [...f.options!, 'customer'] } : f.name === 'email' || f.name === 'mobile' ? { ...f, required: true } : f));
+/** User Management can also add a customer. */
+const withCustomer = (fields?: Field[]) => fields?.map((f) => (
+  f.name === 'userType' ? { ...f, options: [...f.options!, 'customer'] } : f));
 
 /** The New customer form: always a customer, with the Customer role saved without showing it. */
 const onlyCustomer = (fields?: Field[]) => fields?.map((f) => (
@@ -43,7 +43,7 @@ function GenericNewForm({ slug }: { slug: string }) {
   const fields = useMemo(() => {
     const all = formFields(r, withProfile);
     if (slug !== 'staff') return all;
-    const allowed = withVisibleTypes(forNewUser(all), (type) => seesUserType(user, type));
+    const allowed = withVisibleTypes(withCustomer(all), (type) => seesUserType(user, type));
     return asked === 'customer' && seesUserType(user, 'customer') ? onlyCustomer(allowed) : allowed;
   }, [r, slug, withProfile, asked, user]);
   const refOptions = useRefOptions(fields);

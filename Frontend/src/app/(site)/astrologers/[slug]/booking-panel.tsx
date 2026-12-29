@@ -4,6 +4,7 @@ import { useSession } from '@/components/session/session-provider';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import type { Paged } from '@/lib/api/errors';
+import { useIsOnline } from '@/lib/site/online';
 import { can } from '@/lib/permissions';
 import { ButtonLink, Skeleton } from '@/components/ui';
 import { BookingForm } from './booking-form';
@@ -16,7 +17,8 @@ interface Props {
 }
 
 /** The booking card: the public page stays server-rendered; wallet and profiles load from the API in the browser. */
-export function BookingPanel({ slug, astrologer, minScheduleAt }: Props) {
+export function BookingPanel({ slug, astrologer: loaded, minScheduleAt }: Props) {
+  const astrologer = { ...loaded, isOnline: useIsOnline(loaded.id, loaded.isOnline) };
   const { status, user } = useSession();
   const isCustomer = user?.userType === 'customer';
   const canBook = isCustomer && can(user, 'APP_CONSULTATIONS', 'WRITE');

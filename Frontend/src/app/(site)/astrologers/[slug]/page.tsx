@@ -5,7 +5,8 @@ import { Suspense } from 'react';
 import { BadgeCheck, ChevronLeft, MapPin } from 'lucide-react';
 import { getAstrologer, type PublicAstrologer } from '@/lib/site/data';
 import { connection } from 'next/server';
-import { Avatar, Badge, Card, Skeleton, Stars } from '@/components/ui';
+import { LiveAvatar, OnlineBadge } from '@/components/site/online-status';
+import { Avatar, Card, Skeleton, Stars } from '@/components/ui';
 import { formatDate, formatMoney, humanize, LANGUAGE_NAMES } from '@/lib/format';
 import { BookingPanel } from './booking-panel';
 
@@ -34,6 +35,7 @@ async function Booking({ a }: { a: PublicAstrologer }) {
 async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { astrologer: a, reviews } = await load(slug);
+  const live = { _id: a._id, isOnline: a.isOnline };
   const modes = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0);
 
   return (
@@ -43,11 +45,11 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         <Card className="overflow-hidden">
           <div className="h-24 bg-primary-100" aria-hidden />
           <div className="-mt-12 px-6 pb-6">
-            <div className="rounded-full border-4 border-surface bg-surface w-fit"><Avatar name={a.displayName} photo={a.photoUrl} size={96} online={a.isOnline} /></div>
+            <div className="rounded-full border-4 border-surface bg-surface w-fit"><LiveAvatar a={live} name={a.displayName} photo={a.photoUrl} size={96} /></div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <h1 className="font-display text-3xl font-bold tracking-tight text-ink-900">{a.displayName}</h1>
               <BadgeCheck size={22} className="text-success" aria-label="Verified" />
-              {a.isOnline ? <Badge tone="success">Online</Badge> : <Badge>Offline</Badge>}
+              <OnlineBadge a={live} />
             </div>
             <p className="mt-1 text-ink-600">{a.headline}</p>
             <dl className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">

@@ -9,7 +9,7 @@ import { UserModel, USER_TYPES } from '../users/user.model.js';
 import { visibleUserTypes } from '../users/user.access.js';
 import { accountSearch } from '../users/contact-privacy.js';
 import { assertNoAstrologerHistory, syncProfileContact } from './astrologer-contact.js';
-import { beforeCreateNewUser, beforeUpdateUser, removeUser } from '../users/user.admin.js';
+import { beforeCreateNewUser, beforeEditUser, removeUser } from '../users/user.admin.js';
 import { clearAccessCache } from '../auth/access.service.js';
 import { CountryModel, CurrencyModel, LanguageModel, RegionModel } from '../geography/geography.models.js';
 import { FeatureFlagModel, SubscriptionPlanModel } from '../platform/platform.models.js';
@@ -98,7 +98,7 @@ export const resources: CrudResource[] = [
       password: opt(s.min(10, 'At least 10 characters')), userType: opt(z.enum(USER_TYPES)), roleIds: opt(z.array(objectId)),
       status: opt(z.enum(['active', 'pending', 'suspended', 'deleted'])),
     }),
-    beforeCreate: beforeCreateNewUser, beforeUpdate: beforeUpdateUser,
+    beforeCreate: beforeCreateNewUser, beforeUpdate: beforeEditUser,
     afterUpdate: async () => clearAccessCache(),
   },
   {

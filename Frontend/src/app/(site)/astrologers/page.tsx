@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Suspense } from 'react';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { getAstrologers, SPECIALIZATIONS, type AstrologerQuery } from '@/lib/site/data';
-import { AstrologerCard } from '@/components/site/astrologer-card';
+import { AstrologerResults } from '@/components/site/astrologer-results';
 import { PageHero } from '@/components/site/section';
-import { ButtonLink, EmptyState, Skeleton } from '@/components/ui';
+import { Skeleton } from '@/components/ui';
 import { humanize, LANGUAGE_NAMES } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Astrologers', description: 'Compare verified astrologers by rating, language, speciality and price.' };
@@ -17,9 +16,6 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
   const one = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : undefined);
   const q: AstrologerQuery = { q: one('q'), specialization: one('specialization'), language: one('language'), type: one('type'), online: one('online'), sort: one('sort'), page: one('page') };
   const data = await getAstrologers(q);
-  const page = Number(q.page ?? 1);
-  const pages = Math.max(1, Math.ceil(data.total / data.limit));
-  const href = (p: number) => `/astrologers?${new URLSearchParams({ ...Object.fromEntries(Object.entries(q).filter(([, v]) => v)), page: String(p) } as Record<string, string>)}`;
 
   return (
     <>
@@ -56,23 +52,7 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
         <button className="flex h-11 items-center gap-2 rounded-full bg-ink-900 px-5 text-sm font-semibold text-white hover:bg-ink-800"><SlidersHorizontal size={16} aria-hidden /> Apply</button>
       </form>
 
-      <p className="mb-5 text-sm text-ink-600" aria-live="polite">{data.total} {data.total === 1 ? 'astrologer' : 'astrologers'}</p>
-      {data.items.length ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {data.items.map((a) => <AstrologerCard key={a._id} a={a} />)}
-        </div>
-      ) : (
-        <div className="rounded-[var(--radius-card)] border border-line bg-surface">
-          <EmptyState title="No astrologers match these filters" description="Try another speciality or language, or clear the filters." action={<ButtonLink href="/astrologers" variant="outline">Clear filters</ButtonLink>} />
-        </div>
-      )}
-      {pages > 1 && (
-        <nav aria-label="Pagination" className="mt-10 flex justify-center gap-2">
-          {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
-            <Link key={p} href={href(p)} aria-current={p === page ? 'page' : undefined} className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold ${p === page ? 'bg-ink-900 text-white' : 'border border-line bg-surface text-ink-900 hover:bg-fundo'}`}>{p}</Link>
-          ))}
-        </nav>
-      )}
+      <AstrologerResults q={q} loaded={data} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { FormikProvider, Form } from 'formik';
 import { MessageCircle, Phone, Video } from 'lucide-react';
 import { bookConsultation, type FormState } from '@/app/actions/customer';
@@ -38,6 +38,10 @@ export function BookingForm({ astrologer: a, walletMinor, canAddProfile, profile
     prepare: (fd) => { key.current ??= crypto.randomUUID(); fd.set('idempotencyKey', key.current); }, // one key per booking attempt, reused on retry
   });
   const { type, mode: when, durationMinutes: duration } = formik.values;
+  const { setFieldValue } = formik;
+  // The astrologer went offline while this form was open: "Start now" isn't possible any more.
+  const mustSchedule = when === 'instant' && !a.isOnline;
+  useEffect(() => { if (mustSchedule) void setFieldValue('mode', 'scheduled'); }, [mustSchedule, setFieldValue]);
   const total = a.rates[type] * duration;
   const missing = walletMinor === undefined ? 0 : Math.max(0, total - walletMinor);
   const short = missing > 0;

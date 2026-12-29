@@ -447,7 +447,7 @@ export const RESOURCES: ResourceConfig[] = [
     fields: [
       { name: 'userType', label: 'Role', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true, rolesField: 'roleIds' },
       { name: 'name', label: 'Full name', type: 'text', required: true }, { name: 'email', label: 'Email', type: 'email', required: true, privateWhen: ASTROLOGER_CONTACT },
-      { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…', privateWhen: ASTROLOGER_CONTACT },
+      { name: 'mobile', label: 'Mobile', type: 'text', required: true, placeholder: '+91…', privateWhen: ASTROLOGER_CONTACT },
       { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, fixedWhen: { field: 'userType', equals: 'astrologer', code: 'ASTROLOGER' }, defaultBy: { field: 'userType', codes: ACCOUNT_ROLES } },
       { name: 'password', label: 'Password', type: 'password', help: 'At least 10 characters. Leave blank to keep the current password.' },
       { name: 'status', label: 'Account status', type: 'select', options: USER_STATUS },
@@ -584,7 +584,7 @@ export const formFields = (r: ResourceConfig, canEditAstrologers: boolean): Fiel
 /** The same form for an astrologer who has no account yet: an email is optional and creates the account. */
 export const UNLINKED_ASTROLOGER_FIELDS: Field[] = ACCOUNT_AND_PROFILE.map((f) => {
   if (f.name === 'email') return { ...f, required: false, privateWhen: undefined, help: 'Add their email to create the account. They can then sign in with Google or an email code.' };
-  if (f.name === 'mobile') return { ...f, privateWhen: undefined };
+  if (f.name === 'mobile') return { ...f, required: false, privateWhen: undefined };
   if (f.name === 'userType') return { ...f, options: ['astrologer'] };
   if (f.name === 'password') return { ...f, help: 'Optional. At least 10 characters.' };
   return f;

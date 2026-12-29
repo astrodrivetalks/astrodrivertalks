@@ -1,20 +1,24 @@
+'use client';
+
 import Link from 'next/link';
 import { MessageCircle, Phone, Video } from 'lucide-react';
 import type { PublicAstrologer } from '@/lib/site/data';
+import { useIsOnline } from '@/lib/site/online';
 import { Avatar, Badge, Stars } from '@/components/ui';
 import { formatMoney, humanize, LANGUAGE_NAMES } from '@/lib/format';
 
-export function lowestRate(a: PublicAstrologer) {
+function lowestRate(a: PublicAstrologer) {
   const r = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0).map((t) => a.rates[t]);
   return r.length ? Math.min(...r) : 0;
 }
 
 export function AstrologerCard({ a }: { a: PublicAstrologer }) {
   const from = lowestRate(a);
+  const online = useIsOnline(a._id, a.isOnline);
   return (
     <Link href={`/astrologers/${a.slug}`} className="group flex flex-col rounded-[var(--radius-card)] border border-line bg-surface p-5 transition hover:-translate-y-0.5 hover:border-ink-900/20 hover:shadow-[0_12px_30px_-18px_rgba(23,22,19,0.35)]">
       <div className="flex items-start gap-4">
-        <Avatar name={a.displayName} photo={a.photoUrl} size={56} online={a.isOnline} />
+        <Avatar name={a.displayName} photo={a.photoUrl} size={56} online={online} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 className="truncate font-display text-base font-semibold text-ink-900">{a.displayName}</h3>
@@ -41,8 +45,8 @@ export function AstrologerCard({ a }: { a: PublicAstrologer }) {
           {a.availability.video && <Video size={16} aria-label="Video" />}
         </span>
       </div>
-      <span className={`mt-4 flex h-10 items-center justify-center rounded-full text-sm font-semibold transition-colors ${a.isOnline ? 'bg-primary-500 text-ink-900 group-hover:bg-primary-400' : 'border border-line text-ink-900 group-hover:bg-fundo'}`}>
-        {a.isOnline ? 'Consult now' : 'Schedule a session'}
+      <span className={`mt-4 flex h-10 items-center justify-center rounded-full text-sm font-semibold transition-colors ${online ? 'bg-primary-500 text-ink-900 group-hover:bg-primary-400' : 'border border-line text-ink-900 group-hover:bg-fundo'}`}>
+        {online ? 'Consult now' : 'Schedule a session'}
       </span>
     </Link>
   );
