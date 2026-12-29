@@ -4,7 +4,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { code, dateTime, isoDate, money, objectId, tags } from '../../shared/utils/zod.js';
 import { TenantModel } from '../tenants/tenant.model.js';
 import { RoleModel } from '../roles/role.model.js';
-import { beforeCreateRole, beforeDeleteRole, beforeUpdateRole, roleCreateSchema, roleUpdateSchema, visibleRoles } from '../roles/role.admin.js';
+import { beforeCreateRole, beforeDeleteRole, beforeUpdateRole, roleCreateSchema, roleScope, roleUpdateSchema, visibleRoles } from '../roles/role.admin.js';
 import { UserModel, USER_TYPES } from '../users/user.model.js';
 import { visibleUserTypes } from '../users/user.access.js';
 import { accountSearch } from '../users/contact-privacy.js';
@@ -103,7 +103,7 @@ export const resources: CrudResource[] = [
   },
   {
     name: 'roles', model: RoleModel, scope: 'tenant', searchFields: ['name', 'code'], filterFields: ['app', 'isSystem'], defaultSort: { isSystem: -1, name: 1 },
-    create: roleCreateSchema, update: roleUpdateSchema, visibleWhen: visibleRoles,
+    create: roleCreateSchema, update: roleUpdateSchema, readScope: roleScope, visibleWhen: visibleRoles,
     beforeCreate: beforeCreateRole, beforeUpdate: beforeUpdateRole, beforeDelete: beforeDeleteRole,
     afterUpdate: async () => clearAccessCache(),
   },

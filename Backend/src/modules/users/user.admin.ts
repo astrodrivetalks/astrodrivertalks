@@ -7,7 +7,8 @@ import { AstrologerModel } from '../catalog/catalog.models.js';
 import { withTransaction } from '../commerce/wallet.service.js';
 import { ConsultationModel } from '../consultations/consultation.model.js';
 import { resolveRoles } from '../auth/auth.service.js';
-import { limitToAccount, missingPermissions, rolePermissions } from '../roles/permission-catalog.js';
+import { mainRoleId } from '../roles/main-roles.js';
+import { limitToAccount, MAIN_ROLES, missingPermissions, rolePermissions } from '../roles/permission-catalog.js';
 import { visibleRoles } from '../roles/role.admin.js';
 import { RoleModel } from '../roles/role.model.js';
 import { nextCode } from './counter.model.js';
@@ -30,19 +31,49 @@ async function assertCanAssign(req: Request, next: string[] = [], prev: string[]
   if (tooHigh.length) throw AppError.forbidden(`You can't assign a role with more access than you have: ${tooHigh.map((r) => r.name).join(', ')}`);
 }
 
+/**
+ * Every account has one role. The chosen role replaces the earlier one; without a choice, a new account or type gets the
+ * built-in role of its type. A new account sent with only a role gets its type from it. Returns the data to save.
+ */
+async function withOneRole(data: Data, req: Request, prev?: { userType: string; roleIds: string[] }): Promise<Data> {
+  const tenantId = req.tenant!.id;
+  if (!prev && !data.userType && data.roleIds?.length) {
+    const codes = (await RoleModel.find({ _id: { $in: data.roleIds }, isSystem: true }, { code: 1 }).lean()).map((r) => r.code);
+    const types = Object.keys(MAIN_ROLES).filter((t) => codes.includes(MAIN_ROLES[t]!));
+    if (types.length > 1) throw AppError.badRequest('Validation failed', { roleIds: ['Choose only one of Super Admin, Tenant Admin, Tenant Staff, Astrologer and Customer'] });
+    data = { ...data, userType: types[0] ?? 'tenant_staff' };
+  }
+  const userType = data.userType ?? prev?.userType ?? 'customer';
+  const changed = !!prev && userType !== prev.userType;
+  const sent = data.roleIds && [...new Set(data.roleIds)];
+  // Accounts saved earlier with several roles keep them until another role is chosen.
+  if (prev && !changed && (!sent || (sent.length === prev.roleIds.length && sent.every((id) => prev.roleIds.includes(id))))) return data;
+  const main = await mainRoleId(tenantId, userType);
+  // The built-in roles of the new and the old type give way to a role chosen besides them.
+  const builtIn = [main, changed ? await mainRoleId(tenantId, prev.userType) : undefined].map(String);
+  const chosen = (sent ?? []).filter((id) => !builtIn.includes(id));
+  if (chosen.length > 1) throw AppError.badRequest('Validation failed', { roleIds: ['Choose only one role'] });
+  if (chosen.length) return { ...data, roleIds: chosen };
+  // A tenant admin saved without the built-in role has less access on purpose: clearing the roles doesn't raise it.
+  if (!main || (prev && !changed && !sent?.length && userType === 'tenant_admin' && !prev.roleIds.includes(String(main)))) return data;
+  return { ...data, roleIds: [String(main)] };
+}
+
 const withHash = async ({ password, ...rest }: Data) =>
   (password ? { ...rest, passwordHash: await argon2.hash(password, { type: argon2.argon2id }) } : rest) as Record<string, unknown>;
 
-export async function beforeCreateUser(data: Data, req: Request) {
+export async function beforeCreateUser(input: Data, req: Request) {
+  const data = await withOneRole(input, req);
   if (data.userType === 'super_admin' && !isSuper(req)) throw AppError.forbidden('Only a Super Admin can create Super Admins');
   assertTypeVisible(req, data.userType ?? 'customer');
   await assertCanAssign(req, data.roleIds);
   return { ...(await withHash(data)), userCode: await nextCode(req.tenant!.id, 'user', 'USR'), authProvider: data.email ? 'email' : 'mobile' };
 }
 
-export async function beforeUpdateUser(data: Data, req: Request) {
+export async function beforeUpdateUser(input: Data, req: Request) {
   const target = await UserModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id }, { tenantId: 1, userType: 1, roleIds: 1 }).lean();
   if (!target) throw AppError.notFound('User not found');
+  const data = await withOneRole(input, req, { userType: target.userType, roleIds: target.roleIds.map(String) });
   assertTypeVisible(req, target.userType);
   if (data.userType) assertTypeVisible(req, data.userType);
   if (!isSuper(req)) {

@@ -23,6 +23,8 @@ export interface CrudResource {
   filterFields?: string[];
   /** Extra list conditions computed from the request, e.g. a date range. */
   listFilter?: (req: Request) => Record<string, unknown>;
+  /** Replaces `scope` when listing and opening records, e.g. to also show a global one. Changes still follow `scope`. */
+  readScope?: (req: Request) => Record<string, unknown>;
   /** Limits which records this person can list and open. Changes are checked in beforeCreate / beforeUpdate / remove. */
   visibleWhen?: (req: Request) => Record<string, unknown>;
   defaultSort?: Record<string, 1 | -1>;
@@ -90,6 +92,7 @@ export function crudRouter(r: CrudResource) {
     }
   };
   const scopeFilter = (req: Request) => (r.scope === 'tenant' ? { tenantId: req.tenant!.id } : {});
+  const readFilter = (req: Request) => r.readScope?.(req) ?? scopeFilter(req);
   const updateSchema = r.update ?? r.create.partial();
 
   const withPopulate = <Q extends { populate: (p: { path: string; select: string }) => Q }>(q: Q) => {
@@ -102,7 +105,7 @@ export function crudRouter(r: CrudResource) {
     if (!parsed.success) throw AppError.badRequest('Invalid query', z.flattenError(parsed.error).fieldErrors);
     const { page = 1, limit = 20, q, sort } = parsed.data;
 
-    const filter: Record<string, unknown> = { ...r.listFilter?.(req), ...scopeFilter(req) };
+    const filter: Record<string, unknown> = { ...r.listFilter?.(req), ...readFilter(req) };
     for (const f of r.filterFields ?? []) {
       const v = req.query[f];
       if (typeof v === 'string' && v !== '') filter[f] = v === 'true' ? true : v === 'false' ? false : v;
@@ -124,7 +127,7 @@ export function crudRouter(r: CrudResource) {
   }));
 
   router.get('/:id', guard(r, 'READ'), asyncHandler(async (req, res) => {
-    const one = r.model.findOne({ _id: req.params.id, ...scopeFilter(req), ...r.visibleWhen?.(req) }, r.projection);
+    const one = r.model.findOne({ _id: req.params.id, ...readFilter(req), ...r.visibleWhen?.(req) }, r.projection);
     if (restricted.length && isSuper(req)) one.select(restricted.map((f) => `+${f}`).join(' '));
     const doc = await withPopulate(one).lean();
     if (!doc) throw AppError.notFound();

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Field } from '@/lib/admin/resources';
 import { apiFetch } from '@/lib/api/browser';
 
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; code?: string; app?: string };
 export type RefOptions = Record<string, Option[]>;
 
 /** Loads select options for ref/refs fields. /admin/lookups needs access to the form's module only, not to the one listed. */

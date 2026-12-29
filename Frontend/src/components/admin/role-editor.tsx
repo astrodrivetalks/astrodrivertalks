@@ -77,7 +77,8 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
   const catalog = useApi<PermissionCatalog>(`/admin/permission-modules?app=${app}`);
 
   const isSuper = user?.userType === 'super_admin';
-  const locked = !!role?.isSystem && !isSuper;
+  const fixed = role?.code === 'SUPER_ADMIN'; // always has full access
+  const locked = fixed || (!!role?.isSystem && !isSuper);
   const readOnly = locked || !can(user, 'ROLES', 'WRITE');
   const dirty = isNew || name !== role.name || description !== (role.description ?? '') || !sameSet(granted, new Set(role.permissionCodes));
 
@@ -122,7 +123,7 @@ function RoleEditor({ role, copyOf }: { role?: Role; copyOf?: Role }) {
       <div className="space-y-6">
         {locked && (
           <Alert tone="info">
-            <span className="inline-flex items-center gap-2"><Lock size={16} aria-hidden /> This is a built-in role. Only a Super Admin can change it. Use <b>Duplicate</b> to make a custom role from it.</span>
+            <span className="inline-flex items-center gap-2"><Lock size={16} aria-hidden /> <span>{fixed ? 'Super Admins always have full access, so this role can’t be changed.' : <>This is a built-in role. Only a Super Admin can change it. Use <b>Duplicate</b> to make a custom role from it.</>}</span></span>
           </Alert>
         )}
 
@@ -261,7 +262,7 @@ function PermissionMatrix({ catalog, granted: stored, onChange, readOnly }: { ca
 
       <div className="mx-4 mb-4 flex items-start sm:mx-6 sm:items-center gap-3 rounded-2xl border border-[#c9daf8] bg-[#eef4fe] px-4 py-3 text-sm text-ink-900">
         <Info size={18} className="shrink-0 text-[#2f6fe0]" aria-hidden />
-        <span>Read, Write and Delete require <b>Show</b>. Write and Delete also turn on Read. Turning a menu off hides it from the sidebar. Tabs listed under a menu can be shown or hidden one by one; a hidden tab’s accounts can’t be opened either.</span>
+        <span>Read, Write and Delete require <b>Show</b>. Write and Delete also turn on Read. Turning a menu off hides it from the sidebar. The account types listed under User Management can be shown or hidden one by one; hidden accounts can’t be opened either.</span>
       </div>
 
       <div className="overflow-x-auto">
@@ -315,9 +316,9 @@ function PermissionMatrix({ catalog, granted: stored, onChange, readOnly }: { ca
                           {m.description && <span className="hidden truncate text-xs text-ink-600 sm:block">{m.description}</span>}
                         </span>
                         {tabs.length > 0 && (
-                          <button type="button" aria-expanded={tabsOpen} aria-label={`Tabs of ${m.label}`} onClick={() => setClosed((c) => { const n = new Set(c); if (!n.delete(m.key)) n.add(m.key); return n; })}
+                          <button type="button" aria-expanded={tabsOpen} aria-label={`Account types in ${m.label}`} onClick={() => setClosed((c) => { const n = new Set(c); if (!n.delete(m.key)) n.add(m.key); return n; })}
                             className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink-800 hover:bg-fundo">
-                            {tabs.filter((t) => has(t, 'SHOW')).length} of {tabs.length} tabs <ChevronDown size={14} aria-hidden className={cx('transition-transform', tabsOpen && 'rotate-180')} />
+                            {tabs.filter((t) => has(t, 'SHOW')).length} of {tabs.length} types <ChevronDown size={14} aria-hidden className={cx('transition-transform', tabsOpen && 'rotate-180')} />
                           </button>
                         )}
                       </span>

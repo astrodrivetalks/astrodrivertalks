@@ -77,6 +77,7 @@ const ADMIN = keysOf('admin');
 export const TENANT_ROLES = [
   // Tenant admins manage everything in their tenant; platform settings stay with the Super Admin.
   { code: 'TENANT_ADMIN', name: 'Tenant Administrator', app: 'admin', description: 'Full access to this business', permissionCodes: full(...ADMIN) },
+  { code: 'TENANT_STAFF', name: 'Tenant Staff', app: 'admin', description: 'For staff accounts that have no other role.', permissionCodes: [] },
   { code: 'OPERATIONS', name: 'Operations', app: 'admin', description: 'Astrologers, bookings and support', permissionCodes: [...read('DASHBOARD'), ...full('ASTROLOGERS', 'CONSULTATIONS', 'REVIEWS', 'TICKETS', 'SERVICES'), ...read('USERS', 'TRANSACTIONS', 'REFUNDS')] },
   { code: 'FINANCE', name: 'Finance', app: 'admin', description: 'Payments, refunds, payouts and tax', permissionCodes: [...read('DASHBOARD'), ...full('TRANSACTIONS', 'WALLETS', 'WALLET_LEDGER', 'REFUNDS', 'PAYOUTS', 'PAYMENT_PROVIDERS', 'TAX_RULES'), ...read('CONSULTATIONS', 'USERS', 'AUDIT_LOGS')] },
   { code: 'CONTENT_EDITOR', name: 'Content Editor', app: 'admin', description: 'Content and promotions', permissionCodes: [...read('DASHBOARD'), ...full('HOROSCOPES', 'BANNERS', 'PAGES', 'FAQS', 'NOTIFICATION_TEMPLATES', 'PROMO_CODES', 'CAMPAIGNS', 'LOYALTY_TIERS'), ...read('ASTROLOGERS')] },

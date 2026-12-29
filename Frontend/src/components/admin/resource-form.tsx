@@ -9,11 +9,12 @@ import { useActionFormik } from '@/lib/forms/formik';
 import { yup } from '@/lib/forms/schemas';
 import { useSession } from '@/components/session/session-provider';
 import { PhotoPicker } from '@/components/photo-editor';
+import { AccountRoleField } from '@/components/admin/account-role-field';
 import { useFieldError } from '@/components/ui/formik-fields';
 import { Button, cx } from '@/components/ui';
 import { humanize } from '@/lib/format';
 
-type Option = { value: string; label: string; code?: string };
+type Option = { value: string; label: string; code?: string; app?: string };
 const get = (obj: unknown, path: string): unknown =>
   path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), obj);
 
@@ -145,12 +146,14 @@ export function ResourceForm({
   });
   // The API reports nested problems on the parent key (e.g. "rates"), so show those on each child field too.
   const serverError = (name: string) => Object.entries(state.fieldErrors ?? {}).find(([k]) => name === k || name.startsWith(`${k}.`))?.[1]?.join(' ');
+  const fieldError = (name: string) => { const e = formik.getFieldMeta(name); return e.touched && e.error ? String(e.error) : serverError(name); };
   /** New records: choosing an account type also ticks its role, replacing the ones ticked for the previous type. */
   const onPick = (name: string, value: string) => {
     if (isEdit) return;
     for (const f of visible) if (f.defaultBy?.field === name) formik.setFieldValue(f.name, defaultRefs(f, refOptions[f.name] ?? [], value));
   };
-  const shown = showing(formik.values).filter((f) => !f.hidden);
+  const inShown = showing(formik.values).filter((f) => !f.hidden);
+  const shown = inShown.filter((f) => !inShown.some((x) => x.rolesField === f.name)); // roles are part of the account type field
   const sections = [...new Set(shown.map((f) => f.section))];
 
   return (
@@ -166,7 +169,7 @@ export function ResourceForm({
           <fieldset key={section ?? ''} disabled={readOnly} className={cx('min-w-0', section && 'border-t border-line pt-6')}>
             {section && <legend className="float-left mb-5 w-full text-lg font-semibold text-ink-900">{section}</legend>}
             <div className="clear-both grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
-              {shown.filter((f) => f.section === section).map((f) => <AdminField key={f.name} f={f} isEdit={isEdit} options={refOptions[f.name] ?? []} other={otherValues?.[f.name]} serverError={serverError(f.name)} onPick={onPick} />)}
+              {shown.filter((f) => f.section === section).map((f) => (f.rolesField ? <AccountRoleField key={f.name} f={f} roles={visible.find((x) => x.name === f.rolesField)!} options={refOptions[f.rolesField] ?? []} isEdit={isEdit} error={fieldError(f.name) ?? fieldError(f.rolesField)} /> : <AdminField key={f.name} f={f} isEdit={isEdit} options={refOptions[f.name] ?? []} other={otherValues?.[f.name]} serverError={serverError(f.name)} onPick={onPick} />))}
             </div>
           </fieldset>
         ))}

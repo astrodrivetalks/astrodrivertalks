@@ -14,6 +14,7 @@ export interface Field {
   optionalWhen?: { field: string; equals: string };
   createOnly?: boolean;
   hidden?: boolean; // not on screen, but its value is still saved
+  rolesField?: string; // account type: the refs field with its roles, shown together with this one
   superAdminOnly?: boolean; // the API also hides the value from everyone else
   clearable?: boolean; // saving it empty removes the value (other fields stay unchanged when left empty)
   wide?: boolean;
@@ -28,9 +29,9 @@ export interface Field {
   defaultBy?: { field: string; codes: Record<string, string> };
   lookup?: 'customers' | 'astrologers' | 'astrologer-accounts' | 'roles'; // for ref/refs: /admin/lookups list to load options from
 }
-export type ColumnType = 'text' | 'strong' | 'money' | 'status' | 'date' | 'datetime' | 'boolean' | 'tags' | 'rating' | 'ref' | 'mono' | 'percent' | 'number' | 'person';
+export type ColumnType = 'text' | 'strong' | 'money' | 'status' | 'date' | 'datetime' | 'boolean' | 'tags' | 'rating' | 'ref' | 'mono' | 'percent' | 'number' | 'person' | 'account';
 export interface Column { key: string; label: string; type?: ColumnType; refLabel?: string; photoKey?: string; align?: 'right'; showWhen?: Field['showWhen'] } // photoKey: for a person, where their photo is (photoUrl by default). showWhen: only on that tab, and in the details of those records
-export interface Filter { key: string; label: string; options: string[]; tabs?: boolean } // tabs: shown as tabs above the list instead of a dropdown
+export interface Filter { key: string; label: string; options: string[]; roles?: boolean } // roles: the account types, shown with all other roles as one dropdown that applies at once
 export interface ResourceConfig {
   slug: string;
   api: string;
@@ -58,8 +59,8 @@ const LANGS = ['en', 'ta', 'hi', 'te', 'ml', 'kn'];
 const SIGNS = ['MESHA', 'VRISHABHA', 'MITHUNA', 'KARKA', 'SIMHA', 'KANYA', 'TULA', 'VRISCHIKA', 'DHANUS', 'MAKARA', 'KUMBHA', 'MEENA'];
 const USER_STATUS = ['active', 'pending', 'suspended', 'deleted'];
 
-/** The role a new account starts with. Staff have several roles to choose from, and a Super Admin has full access without one. */
-const ACCOUNT_ROLES = { tenant_admin: 'TENANT_ADMIN', astrologer: 'ASTROLOGER', customer: 'CUSTOMER' };
+/** The built-in role that stands for each account type (MAIN_ROLES in the backend). */
+const ACCOUNT_ROLES = { super_admin: 'SUPER_ADMIN', tenant_admin: 'TENANT_ADMIN', tenant_staff: 'TENANT_STAFF', astrologer: 'ASTROLOGER', customer: 'CUSTOMER' };
 
 const ASTROLOGER_ONLY = { field: 'userType', equals: 'astrologer' };
 
@@ -437,17 +438,18 @@ export const RESOURCES: ResourceConfig[] = [
 
   // ───────── Access ─────────
   {
-    slug: 'staff', api: 'users', listApi: 'user-directory', label: 'User Management', singular: 'Staff member', group: 'Access', icon: 'UserCog',
-    description: 'Accounts and astrologers, by type. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', 
+    slug: 'staff', api: 'users', listApi: 'user-directory', label: 'User Management', singular: 'User', group: 'Access', icon: 'UserCog',
+    description: 'Accounts and astrologers, by role. An astrologer without a sign-in account shows “No account”.', titleKey: 'name', 
     searchPlaceholder: 'Search name, email, mobile, astrologer…',
-    columns: [{ key: 'name', label: 'Name', type: 'person' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Type', type: 'status' },
+    columns: [{ key: 'name', label: 'Name', type: 'person' }, { key: 'email', label: 'Email' }, { key: 'userType', label: 'Role', type: 'account' },
       { key: 'astrologer.displayName', label: 'Astrologer profile', showWhen: ASTROLOGER_ONLY }, { key: 'astrologer.specializations', label: 'Specializations', type: 'tags', showWhen: ASTROLOGER_ONLY }, { key: 'astrologer.status', label: 'Profile status', type: 'status', showWhen: ASTROLOGER_ONLY },
       { key: 'status', label: 'Account', type: 'status' }, { key: 'lastLoginAt', label: 'Last login', type: 'datetime' }],
-    filters: [{ key: 'userType', label: 'Type', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer', 'customer'], tabs: true }, { key: 'status', label: 'Account', options: [...USER_STATUS, 'no_account'] }],
+    filters: [{ key: 'userType', label: 'Role', options: ['tenant_staff', 'tenant_admin', 'super_admin', 'astrologer', 'customer'], roles: true }, { key: 'status', label: 'Account', options: [...USER_STATUS, 'no_account'] }],
     fields: [
+      { name: 'userType', label: 'Role', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true, rolesField: 'roleIds' },
       { name: 'name', label: 'Full name', type: 'text', required: true }, { name: 'email', label: 'Email', type: 'email', required: true, privateWhen: ASTROLOGER_CONTACT },
-      { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…', privateWhen: ASTROLOGER_CONTACT }, { name: 'userType', label: 'Account type', type: 'select', options: ['tenant_staff', 'tenant_admin', 'astrologer', 'super_admin'], required: true },
-      { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, fixedWhen: { field: 'userType', equals: 'astrologer', code: 'ASTROLOGER' }, defaultBy: { field: 'userType', codes: ACCOUNT_ROLES }, help: 'An admin panel role opens the admin panel with its menus, for any account type. Customers and astrologers keep their app access (wallet, bookings, support) unless you give them a customer-app role.' },
+      { name: 'mobile', label: 'Mobile', type: 'text', placeholder: '+91…', privateWhen: ASTROLOGER_CONTACT },
+      { name: 'roleIds', label: 'Roles', type: 'refs', lookup: 'roles', wide: true, fixedWhen: { field: 'userType', equals: 'astrologer', code: 'ASTROLOGER' }, defaultBy: { field: 'userType', codes: ACCOUNT_ROLES } },
       { name: 'password', label: 'Password', type: 'password', help: 'At least 10 characters. Leave blank to keep the current password.' },
       { name: 'status', label: 'Account status', type: 'select', options: USER_STATUS },
     ],
@@ -540,11 +542,10 @@ export const RESOURCES: ResourceConfig[] = [
 export const GROUP_ORDER = ['Operations', 'Finance', 'Growth', 'Content', 'Access', 'Platform'];
 export const getResource = (slug: string) => RESOURCES.find((r) => r.slug === slug);
 
-/** The open tab of a list: the first one when `value` isn't a tab. */
-export const openTab = (f: Filter, value: unknown) => f.options.find((o) => o === value) ?? f.options[0]!;
-
-/** User Management with only the account types this person may see, as tabs. */
-export const withVisibleTabs = (r: ResourceConfig, sees: (userType: string) => boolean): ResourceConfig => (
+/** The query params of the role dropdown in User Management: an account type for its built-in role, or the code of another role. */
+export const ROLE_PARAMS = ['userType', 'role'];
+/** User Management with only the account types this person may see. */
+export const withVisibleRoles = (r: ResourceConfig, sees: (userType: string) => boolean): ResourceConfig => (
   r.slug === 'staff' ? { ...r, filters: r.filters?.map((f) => (f.key === 'userType' ? { ...f, options: f.options.filter(sees) } : f)) } : r);
 /** The same for the choices of the Account type field. */
 export const withVisibleTypes = (fields: Field[] | undefined, sees: (userType: string) => boolean) =>
@@ -556,7 +557,18 @@ export function defaultRefs(f: Field, options: { value: string; code?: string }[
   return code ? options.filter((o) => o.code === code).map((o) => o.value) : [];
 }
 
-/** A module's list. User Management opens on the tab of the given account type. */
+export interface RoleOption { value: string; label: string; code?: string; app?: string }
+const BUILT_IN = Object.values(ACCOUNT_ROLES);
+/** The role an account type gets by itself, whatever it is named. */
+export const autoRoleCode = (userType: string) => (ACCOUNT_ROLES as Record<string, string>)[userType];
+export const isMainRole = (code: string) => BUILT_IN.includes(code);
+/** The account type a role is meant for. Undefined for the roles that an account type gets by itself: the type stands for them. */
+export const typeForRole = (o: RoleOption) => (BUILT_IN.includes(o.code ?? '') ? undefined : o.app === 'app' ? 'customer' : 'tenant_staff');
+/** Customers are added and opened in User Management, which needs the same permissions as their own list. */
+export const newHref = (slug: string) => (slug === 'customers' ? '/admin/staff/new?type=customer' : `/admin/${slug}/new`);
+export const recordHref = (slug: string, id: unknown) => `/admin/${slug === 'customers' ? 'staff' : slug}/${id}`;
+
+/** A module's list. User Management opens with the given account type chosen. */
 export function listHref(slug: string, userType?: unknown, flag?: 'saved' | 'deleted') {
   const q = new URLSearchParams({ ...(slug === 'staff' && userType ? { userType: String(userType) } : {}), ...(flag ? { [flag]: '1' } : {}) });
   return `/admin/${slug}${q.size ? `?${q}` : ''}`;

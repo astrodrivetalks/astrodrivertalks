@@ -6,7 +6,7 @@ import logo from '@/assets/logo.png';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Plus, X } from 'lucide-react';
-import { GROUP_ORDER, RESOURCES, type ResourceConfig } from '@/lib/admin/resources';
+import { GROUP_ORDER, RESOURCES, type ResourceConfig, newHref } from '@/lib/admin/resources';
 import { ICONS } from './icons';
 import { can, moduleKey, seesUserType } from '@/lib/permissions';
 import type { CurrentUser } from '@/lib/auth';
@@ -28,8 +28,15 @@ export function Sidebar({ user, drawer, onClose }: { user: CurrentUser; /** Belo
     return () => clearTimeout(t);
   }, [drawer]);
   const [menuOpen, setMenuOpen] = useState(false);
-  const activeGroup = RESOURCES.find((r) => pathname.startsWith(`/admin/${r.slug}`))?.group;
+  const isActive = (r: ResourceConfig) => pathname === `/admin/${r.slug}` || pathname.startsWith(`/admin/${r.slug}/`);
+  const activeGroup = RESOURCES.find(isActive)?.group;
   const [open, setOpen] = useState<Record<string, boolean>>(() => ({ Operations: true, ...(activeGroup ? { [activeGroup]: true } : {}) }));
+  // Going to a page opens its group, e.g. Access after New customer on the Customers page. It can still be closed by hand.
+  const [shownPath, setShownPath] = useState(pathname);
+  if (shownPath !== pathname) {
+    setShownPath(pathname);
+    if (activeGroup) setOpen((o) => ({ ...o, [activeGroup]: true }));
+  }
 
   const groups = GROUP_ORDER.map((g) => ({ name: g, items: RESOURCES.filter((r) => r.group === g && (r.superAdminOnly ? isSuperAdmin : shows(r))) })).filter((g) => g.items.length);
   const linkBase = 'flex items-center gap-3 rounded-full px-4 py-2.5 font-ui text-sm transition-colors';
@@ -65,7 +72,7 @@ export function Sidebar({ user, drawer, onClose }: { user: CurrentUser; /** Belo
               const r = RESOURCES.find((x) => x.slug === slug)!;
               const Icon = ICONS[r.icon];
               return (
-                <Link key={slug} href={`/admin/${slug}/new`} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 font-ui text-sm text-ink-800 hover:bg-primary-50">
+                <Link key={slug} href={newHref(slug)} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-xl px-3 py-2 font-ui text-sm text-ink-800 hover:bg-primary-50">
                   {Icon && <Icon size={16} />} New {r.singular.toLowerCase()}
                 </Link>
               );
@@ -94,7 +101,7 @@ export function Sidebar({ user, drawer, onClose }: { user: CurrentUser; /** Belo
             {(collapsed || open[g.name]) && (
               <ul className={collapsed ? 'space-y-1' : 'ml-5 space-y-0.5 border-l border-line pl-2'}>
                 {g.items.map((r) => {
-                  const active = pathname === `/admin/${r.slug}` || pathname.startsWith(`/admin/${r.slug}/`);
+                  const active = isActive(r);
                   const Icon = ICONS[r.icon];
                   return (
                     <li key={r.slug}>

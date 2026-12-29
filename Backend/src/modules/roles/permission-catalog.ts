@@ -194,6 +194,10 @@ const LEGACY_APP_ROLES = ['CUSTOMER', 'ASTROLOGER'];
 
 /** Staff (and any other account given an admin-panel role) never see admin accounts or admin roles, whatever their role says. */
 export const seesAdmins = (userType: string) => ['super_admin', 'tenant_admin'].includes(userType);
+/** The built-in role that stands for each account type. Every account has the one of its type. */
+export const MAIN_ROLES: Record<string, string> = {
+  super_admin: 'SUPER_ADMIN', tenant_admin: 'TENANT_ADMIN', tenant_staff: 'TENANT_STAFF', astrologer: 'ASTROLOGER', customer: 'CUSTOMER',
+};
 export const ADMIN_ROLE_CODES = ['SUPER_ADMIN', 'TENANT_ADMIN'];
 export const ADMIN_TABS = ['USERS_SUPER_ADMIN', 'USERS_TENANT_ADMIN'];
 const isAdminTab = (code: string) => ADMIN_TABS.includes(code.split('.')[0]!);

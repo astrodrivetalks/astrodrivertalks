@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Eye, Pencil, Search, Trash2 } from 'lucide-react';
-import { getResource, isShown, openTab, withVisibleTabs, type Filter, type ResourceConfig } from '@/lib/admin/resources';
+import { getResource, isShown, recordHref, ROLE_PARAMS, withVisibleRoles, type ResourceConfig } from '@/lib/admin/resources';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import { toApiError } from '@/lib/api/browser';
@@ -15,6 +15,7 @@ import { useSession } from '@/components/session/session-provider';
 import type { Paged } from '@/lib/api/errors';
 import { Alert, Card, EmptyState, Skeleton, cx } from '@/components/ui';
 import { Cell, getPath } from '@/components/admin/cell';
+import { RoleFilter } from '@/components/admin/role-filter';
 import { NewButton } from '@/components/admin/new-button';
 import { humanize } from '@/lib/format';
 
@@ -23,43 +24,22 @@ const TABLE_SKELETON = <Card className="p-4"><Skeleton className="mb-3 h-10" />{
 
 export function ResourceTable({ slug }: { slug: string }) {
   const { user } = useSession();
-  const r = withVisibleTabs(getResource(slug)!, (type) => seesUserType(user, type));
+  const r = withVisibleRoles(getResource(slug)!, (type) => seesUserType(user, type));
   const search = useSearchParams();
   const params: SP = Object.fromEntries(search.entries());
-  for (const f of r.filters ?? []) if (f.tabs) params[f.key] = openTab(f, params[f.key]); // one tab is always open
+  const byRole = r.filters?.find((f) => f.roles);
+  if (byRole && !byRole.options.includes(String(params.userType))) delete params.userType;
   const qs = new URLSearchParams(r.fixedQuery);
   const page = Math.max(1, Number(params.page ?? 1));
   qs.set('page', String(page));
   qs.set('limit', '20');
-  for (const k of ['q', ...(r.filters?.map((f) => f.key) ?? [])]) {
+  for (const k of ['q', ...(r.filters?.map((f) => f.key) ?? []), ...(byRole ? ['role'] : [])]) {
     const v = params[k];
     if (typeof v === 'string' && v) qs.set(k, v);
   }
   const q = useApi<Paged<Record<string, unknown>>>(`/admin/${r.listApi ?? r.api}?${qs}`);
   return (
-    <>
-      {r.filters?.filter((f) => f.tabs).map((f) => <FilterTabs key={f.key} f={f} slug={r.slug} params={params} />)}
-      <QueryView q={q} skeleton={TABLE_SKELETON}>{(data) => <Table r={r} params={params} page={page} data={data} />}</QueryView>
-    </>
-  );
-}
-
-/** A filter as tabs. Changing tab keeps the search and other filters, and starts at page 1. */
-function FilterTabs({ f, slug, params }: { f: Filter; slug: string; params: SP }) {
-  const href = (value: string) => {
-    const q = new URLSearchParams(Object.entries(params).filter(([k, v]) => typeof v === 'string' && v && ![f.key, 'page', 'saved', 'deleted'].includes(k)) as [string, string][]);
-    q.set(f.key, value);
-    return `/admin/${slug}?${q}`;
-  };
-  return (
-    <nav aria-label={f.label} className="mb-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1">
-      {f.options.map((o) => (
-        <Link key={o} href={href(o)} aria-current={o === params[f.key] ? 'page' : undefined}
-          className={cx('shrink-0 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap', o === params[f.key] ? 'bg-ink-900 text-white' : 'text-ink-600 hover:bg-fundo hover:text-ink-900')}>
-          {humanize(o)}
-        </Link>
-      ))}
-    </nav>
+    <QueryView q={q} skeleton={TABLE_SKELETON}>{(data) => <Table r={r} params={params} page={page} data={data} />}</QueryView>
   );
 }
 
@@ -103,10 +83,11 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
   };
   const canOpen = r.canEdit !== false;
   const columns = r.columns.filter((c) => isShown(c, (k) => params[k]));
-  const tabs = (r.filters ?? []).filter((f) => f.tabs && params[f.key]).map((f) => [f.key, String(params[f.key])]);
-  const clearHref = `/admin/${r.slug}${tabs.length ? `?${new URLSearchParams(tabs)}` : ''}`; // stays on the open tab
+  const byRole = r.filters?.find((f) => f.roles);
+  const kept = byRole ? ROLE_PARAMS.filter((k) => params[k]).map((k) => [k, String(params[k])]) : [];
+  const clearHref = `/admin/${r.slug}${kept.length ? `?${new URLSearchParams(kept)}` : ''}`; // keeps the chosen role
   // User Management also lists astrologers without an account. They open the same form, by the id of their profile.
-  const open = (row: Record<string, unknown>) => `/admin/${r.slug}/${row._id}${row.kind === 'astrologer' ? '?account=none' : ''}`;
+  const open = (row: Record<string, unknown>) => `${recordHref(r.slug, row._id)}${row.kind === 'astrologer' ? '?account=none' : ''}`;
 
   const onDeleted = (name: string) => {
     setNotice({ tone: 'success', text: `“${name}” deleted.` });
@@ -126,8 +107,9 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
             <input name="q" defaultValue={typeof params.q === 'string' ? params.q : ''} placeholder={r.searchPlaceholder ?? `Search ${r.label.toLowerCase()}…`} aria-label="Search"
               className="h-10 w-full rounded-full border border-line bg-fundo pr-4 pl-10 text-sm focus:border-ink-900 focus:bg-surface focus:outline-none" />
           </div>
-          {tabs.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-          {r.filters?.filter((f) => !f.tabs).map((f) => (
+          {byRole && <RoleFilter f={byRole} slug={r.slug} params={params} />}
+          {kept.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          {r.filters?.filter((f) => !f.roles).map((f) => (
             <select key={f.key} name={f.key} defaultValue={typeof params[f.key] === 'string' ? (params[f.key] as string) : ''} aria-label={f.label}
               className="h-10 min-w-0 flex-1 rounded-full border border-line bg-surface px-4 text-sm text-ink-800 sm:flex-none focus:border-ink-900 focus:outline-none">
               <option value="">{f.label}: all</option>
@@ -135,7 +117,7 @@ function Table({ r, params, page, data }: { r: ResourceConfig; params: SP; page:
             </select>
           ))}
           <button className="h-10 rounded-full bg-ink-900 px-5 text-sm font-semibold text-white hover:bg-ink-800">Apply</button>
-          {Object.keys(params).some((k) => k !== 'page' && !tabs.some(([t]) => t === k) && params[k]) && (
+          {Object.keys(params).some((k) => k !== 'page' && !kept.some(([t]) => t === k) && params[k]) && (
             <Link href={clearHref} className="text-sm font-medium text-ink-600 underline underline-offset-4 hover:text-ink-900">Clear</Link>
           )}
         </form>

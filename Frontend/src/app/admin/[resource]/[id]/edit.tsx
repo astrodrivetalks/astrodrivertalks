@@ -3,13 +3,13 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
-import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, isShown, listHref, withVisibleTypes, type Field, type ResourceConfig } from '@/lib/admin/resources';
+import { UNLINKED_ASTROLOGER_FIELDS, formFields, getResource, isShown, listHref, recordHref, withVisibleTypes, type Field, type ResourceConfig } from '@/lib/admin/resources';
 import { deleteQuestion, deleteResource, photoErrors, saveResource, saveUnlinkedAstrologer, type FormState } from '@/app/actions/admin';
 import { QueryView } from '@/components/session/query-view';
 import { toApiError } from '@/lib/api/browser';
 import { useApi } from '@/lib/api/use-api';
 import { Alert, Button, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
-import { AstrologerRedirect, editsInUserManagement } from '@/components/admin/astrologer-redirect';
+import { AstrologerRedirect, Redirect, editsInUserManagement } from '@/components/admin/astrologer-redirect';
 import { PhotoEditor } from '@/components/photo-editor';
 import { PageHeader } from '@/components/admin/page-header';
 import { ResourceForm } from '@/components/admin/resource-form';
@@ -48,6 +48,7 @@ export function EditView({ slug, id }: { slug: string; id: string }) {
   if (slug === 'roles') return <RoleEditView id={id} />;
   if (slug === 'staff' && account === 'none') return <UnlinkedAstrologerView id={id} />;
   if (slug === 'astrologers' && editsInUserManagement(user)) return <AstrologerRedirect id={id} />;
+  if (slug === 'customers') return <Redirect to={recordHref(slug, id)} />;
   return <GenericEditView slug={slug} id={id} />;
 }
 
@@ -111,6 +112,13 @@ function UnlinkedAstrologerView({ id }: { id: string }) {
   );
 }
 
+/** The names of an account's roles, for its details. Undefined when there is one this person may not see. */
+function rolesOf(record: Record<string, unknown>, refOptions: RefOptions) {
+  const ids = Array.isArray(record.roleIds) ? record.roleIds.map((x) => String((x as { _id?: string })?._id ?? x)) : undefined;
+  const found = (refOptions.roleIds ?? []).filter((o) => ids?.includes(o.value)).map((o) => ({ code: o.code ?? '', name: o.label }));
+  return found.length || ids?.length === 0 ? found : undefined;
+}
+
 function DeleteCard({ r, id, name, userType }: { r: ResourceConfig; id: string; name: string; userType?: unknown }) {
   const [error, setError] = useState<string>();
   return (
@@ -158,7 +166,7 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
           {r.slug === 'tickets' && <TicketThread id={id} canReply={editable} messages={(record.messages as never[]) ?? []} />}
         </div>
         <div className="space-y-6">
-          <Summary r={r} record={{ ...record, photoUrl: photo }} />
+          <Summary r={r} record={{ ...record, photoUrl: photo, roles: rolesOf(record, refOptions) }} />
           {r.api === 'users' && !!record.mfaEnabledAt && user?.userType === 'super_admin' && <MfaReset userId={id} enabledAt={String(record.mfaEnabledAt)} />}
           {deletable && !!r.fields && !(r.api === 'users' && (record.status === 'deleted' || id === user?.id)) && (
             <DeleteCard r={r} id={id} name={title} userType={record.userType} />
