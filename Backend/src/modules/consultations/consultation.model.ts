@@ -20,8 +20,9 @@ const consultationSchema = new Schema(
     customerSeenAt: Date,
     astrologerSeenAt: Date,
     durationMinutes: { type: Number, min: 1, required: true },
-    ratePerMinuteMinor: { type: Number, min: 0, required: true },
-    amountMinor: { type: Number, min: 0, required: true },
+    ratePerMinuteMinor: { type: Number, min: 0, required: true }, // for one person
+    peopleCount: Number, // people paid for; missing on bookings from before the price depended on it (one)
+    amountMinor: { type: Number, min: 0, required: true }, // rate × minutes × people
     currency: { type: String, default: 'INR' },
     status: { type: String, enum: CONSULTATION_STATUSES, default: 'requested' },
     paymentStatus: { type: String, enum: ['unpaid', 'paid', 'refunded', 'partially_refunded'], default: 'unpaid' },

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { authenticate, requirePermission as can } from '../auth/auth.middleware.js';
@@ -15,6 +15,7 @@ import { getOrCreateWallet } from '../commerce/wallet.service.js';
 import { PromoCodeModel } from '../growth/growth.models.js';
 import { ConsultationModel } from '../consultations/consultation.model.js';
 import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
+import * as purchases from '../consultations/purchase.service.js';
 import * as consultations from '../consultations/consultation.service.js';
 import { astrologerIdsOf, completeOverdue } from '../consultations/session.service.js';
 import { sessionRouter } from '../consultations/session.routes.js';
@@ -67,6 +68,9 @@ customerRouter.post('/wallet/promo-check', can('APP_WALLET.WRITE'), asyncHandler
   res.json({ success: true, data: { discountMinor, bonusMinor: discountMinor } });
 }));
 
+/** Where a payment page sends the customer back to: the site the request came from, if it is ours. The wallet page checks the payment and goes on from there. */
+const returnTo = (req: Request) => `${env.CORS_ORIGINS.find((o) => o === req.header('origin')) ?? env.CORS_ORIGINS[0] ?? ''}/account/wallet`;
+
 /** Wallet recharge. With a payment provider this returns `checkout`, to open its payment window; the money is added after `confirm`. */
 customerRouter.post('/wallet/recharge', can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
   const b = z.object({
@@ -76,9 +80,7 @@ customerRouter.post('/wallet/recharge', can('APP_WALLET.WRITE'), asyncHandler(as
     provider: z.enum(['razorpay', 'stripe']).optional(), // the default one when left out
   }).parse(req.body);
   const { discountMinor, promo } = await evaluatePromo(req.tenant!.id, b.promoCode, b.amountMinor, 'wallet_recharge');
-  // Back to the site the request came from, if it is ours.
-  const site = env.CORS_ORIGINS.find((o) => o === req.header('origin')) ?? env.CORS_ORIGINS[0] ?? '';
-  const result = await recharges.start(ctx(req), { amountMinor: b.amountMinor, bonusMinor: discountMinor, promoCode: promo?.code, key: b.idempotencyKey ?? crypto.randomUUID(), provider: b.provider, returnTo: `${site}/account/wallet` });
+  const result = await recharges.start(ctx(req), { amountMinor: b.amountMinor, bonusMinor: discountMinor, promoCode: promo?.code, key: b.idempotencyKey ?? crypto.randomUUID(), provider: b.provider, returnTo: returnTo(req) });
   auditChange(req, { after: result.transaction });
   res.status(201).json({ success: true, data: result });
 }));
@@ -86,9 +88,9 @@ customerRouter.post('/wallet/recharge', can('APP_WALLET.WRITE'), asyncHandler(as
 customerRouter.post('/wallet/recharge/confirm', can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
   const id = z.string().min(5).max(100);
   const b = z.object({ orderId: id, paymentId: id, signature: z.string().max(200) }).parse(req.body);
-  const transaction = await recharges.confirm(ctx(req), b);
-  auditChange(req, { after: transaction });
-  res.json({ success: true, data: { transaction, bonusMinor: transaction.bonusMinor } });
+  const result = await recharges.confirm(ctx(req), b);
+  auditChange(req, { after: result.transaction });
+  res.json({ success: true, data: result });
 }));
 
 customerRouter.post('/wallet/sync', can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
@@ -119,12 +121,41 @@ customerRouter.get('/consultations', can('APP_CONSULTATIONS.READ'), asyncHandler
   res.json({ success: true, data: { items: items.map((c) => ({ ...c, reviewed: reviewed.has(String(c._id)) })), total, page: p, limit } });
 }));
 
+const key = z.string().min(8).max(80);
+const provider = z.enum(['razorpay', 'stripe']).optional(); // the default one when left out
+const booking = z.object({
+  astrologerId: objectId, type: z.enum(['chat', 'audio', 'video']), mode: z.enum(['instant', 'scheduled']),
+  scheduledAt: z.coerce.date().optional(), durationMinutes: z.number().int().min(5).max(120),
+  birthProfileIds: z.array(objectId).max(25).optional(), birthProfileId: objectId.optional(), notes: z.string().max(1000).optional(), idempotencyKey: key.optional(),
+});
+
+/** Books and pays directly, without topping up the wallet first. Answers like /wallet/recharge, plus `consultationId` once it is booked. */
+customerRouter.post('/consultations/pay', can('APP_CONSULTATIONS.WRITE'), can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
+  const { idempotencyKey, provider: p, birthProfileId: _old, ...input } = booking.extend({ idempotencyKey: key, provider }).parse(req.body);
+  const started = await recharges.startedAmount(ctx(req), idempotencyKey);
+  const { amountMinor, rateMinor } = started ? { amountMinor: started, rateMinor: 0 } : await consultations.quote(ctx(req), input);
+  const result = await recharges.start(ctx(req), { amountMinor, bonusMinor: 0, key: idempotencyKey, provider: p, returnTo: returnTo(req), purchase: { kind: 'booking', input, rateMinor } });
+  auditChange(req, { after: result.transaction });
+  res.status(201).json({ success: true, data: result });
+}));
+
+/** More time for a running session, or to continue one that just ended. From the wallet, or paid directly. */
+customerRouter.post('/consultations/:id/more', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res, next) => {
+  const consultationId = objectId.parse(req.params.id);
+  const b = z.object({ minutes: z.number().int().min(5).max(60), pay: z.enum(['wallet', 'direct']), provider, idempotencyKey: key }).parse(req.body);
+  if (b.pay === 'direct') { res.locals.more = { ...b, consultationId }; return next(); }
+  const data = await purchases.buyMore(ctx(req), { consultationId, minutes: b.minutes, idempotencyKey: b.idempotencyKey });
+  res.status(201).json({ success: true, data });
+}), can('APP_WALLET.WRITE'), asyncHandler(async (req, res) => {
+  const { consultationId, minutes, provider: p, idempotencyKey } = res.locals.more as { consultationId: string; minutes: number; provider?: 'razorpay' | 'stripe'; idempotencyKey: string };
+  const started = await recharges.startedAmount(ctx(req), idempotencyKey);
+  const { amountMinor, rateMinor } = started ? { amountMinor: started, rateMinor: 0 } : await purchases.quoteMore(ctx(req), consultationId, minutes);
+  const result = await recharges.start(ctx(req), { amountMinor, bonusMinor: 0, key: idempotencyKey, provider: p, returnTo: returnTo(req), purchase: { kind: 'more', consultationId, minutes, rateMinor } });
+  res.status(201).json({ success: true, data: result });
+}));
+
 customerRouter.post('/consultations', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
-  const b = z.object({
-    astrologerId: objectId, type: z.enum(['chat', 'audio', 'video']), mode: z.enum(['instant', 'scheduled']),
-    scheduledAt: z.coerce.date().optional(), durationMinutes: z.number().int().min(5).max(120),
-    birthProfileIds: z.array(objectId).max(25).optional(), birthProfileId: objectId.optional(), notes: z.string().max(1000).optional(), idempotencyKey: z.string().min(8).max(80).optional(),
-  }).parse(req.body);
+  const b = booking.parse(req.body);
   const birthProfileIds = b.birthProfileIds ?? (b.birthProfileId ? [b.birthProfileId] : []); // older clients send one
   const c = await consultations.book(ctx(req), { ...b, birthProfileIds, idempotencyKey: b.idempotencyKey ?? crypto.randomUUID() });
   auditChange(req, { after: c });

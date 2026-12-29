@@ -13,7 +13,7 @@ import { BookingForm } from './booking-form';
 type Mode = 'chat' | 'audio' | 'video';
 interface Props {
   slug: string;
-  astrologer: { id: string; isOnline: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
+  astrologer: { id: string; name: string; isOnline: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
   minScheduleAt: string;
 }
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
-import { Clock, LogOut } from 'lucide-react';
+import { Clock, LogOut, Plus } from 'lucide-react';
 import { NotFoundCard, QueryView } from '@/components/session/query-view';
 import { useSession } from '@/components/session/session-provider';
 import { AccountTitle } from '@/components/site/account-title';
@@ -14,12 +14,15 @@ import type { ChatMessage, SessionDetails, SessionState } from '@/lib/account/ty
 import { formatDateTime, humanize } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { Chat } from './chat';
+import { MoreTime } from './more-time';
 import { SharedDetails } from './shared-details';
 
 // The call library is large, so it loads only when someone joins a call.
 const Call = dynamic(() => import('./call').then((m) => m.Call), { ssr: false, loading: () => <Skeleton className="aspect-video" /> });
 
 const SYNC_MS = 2_500;
+const LOW_MS = 2 * 60_000;
+const WAIT_AFTER_MS = 15 * 60_000;
 const OPEN = ['confirmed', 'in_progress'];
 const KIND = { chat: 'chat', audio: 'call', video: 'video call' } as const;
 const messageId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -39,6 +42,8 @@ function Session({ details: d }: { details: SessionDetails }) {
   const [ended, setEnded] = useState<SessionState | null>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const moreTime = useRef<HTMLDialogElement>(null);
+  const [added, setAdded] = useState<number>();
   const onEnded = useCallback((s: SessionState) => { setLive(null); setEnded(s); invalidate(); }, []);
 
   async function join() {
@@ -49,12 +54,16 @@ function Session({ details: d }: { details: SessionDetails }) {
   }
 
   const s = ended ?? d;
-  if (live) return <Live details={d} call={live.call} onLeave={() => { setLive(null); invalidate(); }} onEnded={onEnded} />;
+  // Beside the live view and not in it, so a payment under way is not lost when the time runs out.
+  const more = d.role === 'customer' && <MoreTime d={d} live={!!live} dialog={moreTime} onAdded={setAdded} />;
+  const addTime = () => moreTime.current?.showModal();
+  if (live) return <>{more}<Live details={d} call={live.call} added={added} onAddTime={addTime} onLeave={() => { setLive(null); invalidate(); }} onEnded={onEnded} /></>;
   return (
     <>
+      {more}
       <AccountTitle title={`${humanize(KIND[d.type])} with ${d.otherName}`} sub={`${d.durationMinutes} minutes · ${d.code}`} action={<StatusBadge value={s.status} />} />
       <WithDetails d={d}>
-        {OPEN.includes(s.status) ? <Lobby d={d} canJoin={can(user, 'APP_CONSULTATIONS', 'WRITE')} busy={busy} error={error} onJoin={join} /> : <Finished d={d} status={s.status} />}
+        {OPEN.includes(s.status) ? <Lobby d={d} canJoin={can(user, 'APP_CONSULTATIONS', 'WRITE')} busy={busy} error={error} onJoin={join} /> : <Finished d={d} status={s.status} onContinue={addTime} />}
       </WithDetails>
     </>
   );
@@ -101,10 +110,23 @@ function WithDetails({ d, children }: { d: SessionDetails; children: ReactNode }
   );
 }
 
-function Finished({ d, status }: { d: SessionDetails; status: string }) {
+function Finished({ d, status, onContinue }: { d: SessionDetails; status: string; onContinue: () => void }) {
+  // For a while after the end, the astrologer hears when the customer pays to continue, and the customer when the astrologer is free.
+  const recent = status === 'completed' && !d.nextId && !!d.endedAt;
+  useEffect(() => {
+    if (!recent) return;
+    const until = new Date(d.endedAt!).getTime() + WAIT_AFTER_MS;
+    const t = setInterval(() => { if (Date.now() > until) clearInterval(t); else if (document.visibilityState === 'visible') invalidate(); }, 10_000);
+    return () => clearInterval(t);
+  }, [recent, d.endedAt]);
   const q = useApi<ChatMessage[]>(`/me/consultations/${d._id}/messages`);
   return (
     <div className="space-y-4">
+      {d.nextId ? (
+        <Alert tone="success" action={<ButtonLink href={`/account/consultations/${d.nextId}`} size="sm">Open session</ButtonLink>}>{d.role === 'customer' ? 'You paid to continue this session.' : `${d.otherName} paid for more time and is waiting for you.`}</Alert>
+      ) : d.role === 'customer' && status === 'completed' && !!d.more && (
+        <Alert tone="warning" action={<Button size="sm" onClick={onContinue}><Plus size={16} aria-hidden /> Pay and continue</Button>}>The time is over. You can pay again to continue with {d.otherName}.</Alert>
+      )}
       <Alert tone="info" action={d.role === 'customer' && status === 'completed' ? <ButtonLink href="/account/consultations" size="sm" variant="outline">Leave a review</ButtonLink> : undefined}>
         {status === 'completed' ? 'This session is complete.' : `This session was ${humanize(status).toLowerCase()}.`}
       </Alert>
@@ -117,7 +139,7 @@ function Finished({ d, status }: { d: SessionDetails; status: string }) {
 
 // ───────── Live ─────────
 
-function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails; call: CallAccess | null; onLeave: () => void; onEnded: (s: SessionState) => void }) {
+function Live({ details: d, call, added, onAddTime, onLeave, onEnded }: { details: SessionDetails; call: CallAccess | null; added?: number; onAddTime: () => void; onLeave: () => void; onEnded: (s: SessionState) => void }) {
   // For calls the session (and the paid time) starts only after the audio connection works.
   const [connected, setConnected] = useState(!call);
   const [state, setState] = useState<SessionState>(d);
@@ -196,19 +218,23 @@ function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails;
     catch (e) { setError(toApiError(e).message); }
   }
 
+  const canAddTime = d.role === 'customer' && state.status === 'in_progress';
+
   return (
     <WithDetails d={d}>
       <div className="space-y-4">
         <Card className="flex flex-wrap items-center gap-4 p-4">
           <Avatar name={d.otherName} photo={d.otherPhotoUrl} size={44} online={state.otherPresent} />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-36 flex-1">
             <h1 className="truncate font-semibold text-ink-900">{d.otherName}</h1>
             <p className="text-xs text-ink-600" role="status">{!connected ? 'Connecting…' : state.otherPresent ? 'Here now' : state.startedAt ? 'Away' : `Waiting for ${d.otherName} to join`}</p>
           </div>
           <Countdown endsAt={endsAt} minutes={d.durationMinutes} />
+          {canAddTime && <Button size="sm" onClick={onAddTime}><Plus size={16} aria-hidden /> Add time</Button>}
           <Button variant="outline" size="sm" onClick={onLeave}><LogOut size={16} aria-hidden /> Leave</Button>
           {d.role === 'customer' && state.status === 'in_progress' && <Button variant="danger" size="sm" onClick={end}>End session</Button>}
         </Card>
+        {endsAt !== undefined && <TimeNotice endsAt={endsAt} added={added} onAddTime={canAddTime ? onAddTime : undefined} />}
         {offline && <Alert tone="warning">Connection problem. Reconnecting…</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
         <div className={!call ? undefined : hasDetails(d) ? 'space-y-4' : 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]'}>
@@ -218,6 +244,15 @@ function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails;
       </div>
     </WithDetails>
   );
+}
+
+/** Warns when the time is almost over, and confirms time that was added. */
+function TimeNotice({ endsAt, added, onAddTime }: { endsAt: number; added?: number; onAddTime?: () => void }) {
+  const left = endsAt - useNow(1_000);
+  if (left <= LOW_MS && left > 0) {
+    return <Alert tone="warning" action={onAddTime && <Button size="sm" onClick={onAddTime}><Plus size={16} aria-hidden /> Add time</Button>}>{onAddTime ? 'The time is almost over. Pay for more to go on without a break.' : 'The time is almost over. The customer can add more.'}</Alert>;
+  }
+  return added ? <Alert tone="success">{added} minutes added.</Alert> : null;
 }
 
 function Countdown({ endsAt, minutes }: { endsAt?: number; minutes: number }) {

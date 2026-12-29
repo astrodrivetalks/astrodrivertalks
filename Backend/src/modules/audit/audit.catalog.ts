@@ -45,6 +45,7 @@ const VERBS: Record<string, { crud: Crud; verb: string }> = {
   review: { crud: 'create', verb: 'review' },
   reset: { crud: 'update', verb: 'mfa-reset' },
   recharge: { crud: 'create', verb: 'recharge' },
+  more: { crud: 'update', verb: 'add-time' },
   confirm: { crud: 'update', verb: 'recharge-paid' },
 };
 const AUTH: Record<string, { crud: Crud; verb: string }> = {

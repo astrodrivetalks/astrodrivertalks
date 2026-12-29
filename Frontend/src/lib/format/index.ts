@@ -1,6 +1,10 @@
 export const formatMoney = (minor: number | undefined | null, currency = 'INR') =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: (minor ?? 0) % 100 === 0 ? 0 : 2 }).format((minor ?? 0) / 100);
 
+/** How a session's price is made up, e.g. ₹30 × 15 min × 2 people. */
+export const priceText = (rateMinor: number, minutes: number, people: number) =>
+  `${formatMoney(rateMinor)} × ${minutes} min${people > 1 ? ` × ${people} people` : ''}`;
+
 export const formatDate = (v?: string | Date | null) =>
   v ? new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(v)) : '—';
 

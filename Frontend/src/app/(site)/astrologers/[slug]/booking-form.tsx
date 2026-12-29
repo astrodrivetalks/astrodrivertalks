@@ -1,22 +1,23 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { FormikProvider, Form } from 'formik';
 import { MessageCircle, Phone, Video } from 'lucide-react';
-import { bookConsultation, tickPerson, type FormState } from '@/app/actions/customer';
+import { payBooking, readBooking, tickPerson, type Booking, type FormState } from '@/app/actions/customer';
+import { PayDialog } from '@/components/site/pay-dialog';
 import { Button, Skeleton, cx } from '@/components/ui';
 import { FormMessage } from '@/components/ui/form';
 import { FieldError, SelectField, TextareaField, TextField } from '@/components/ui/formik-fields';
 import { useActionFormik } from '@/lib/forms/formik';
 import { bookingSchema } from '@/lib/forms/schemas';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, priceText } from '@/lib/format';
 import type { BirthProfile } from '@/lib/account/types';
+import { go } from '@/lib/nav';
 import { ShareDetails } from './share-details';
 
 type Mode = 'chat' | 'audio' | 'video';
 interface Props {
-  astrologer: { id: string; isOnline: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
+  astrologer: { id: string; name: string; isOnline: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
   /** Missing when the role can't see the wallet; the API still checks the balance. */
   walletMinor?: number;
   userName?: string;
@@ -33,7 +34,8 @@ const DURATIONS = [5, 10, 15, 20, 30, 45, 60];
 
 export function BookingForm({ astrologer: a, walletMinor, userName, people, loadingPeople, canAddPeople, canDeletePeople, minScheduleAt }: Props) {
   const modes = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0);
-  const key = useRef<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [booking, setBooking] = useState<Booking>(); // the checked form, waiting to be paid
   const [ticks, setTicks] = useState<Record<string, boolean>>({}); // changed on this page; the saved ones come with the people
   const [editing, setEditing] = useState<string | null>(null);
   const isTicked = (p: BirthProfile) => ticks[p._id] ?? p.shareInBookings ?? p.isDefault;
@@ -42,17 +44,24 @@ export function BookingForm({ astrologer: a, walletMinor, userName, people, load
       astrologerId: a.id, type: modes[0] ?? 'chat', mode: a.isOnline ? 'instant' : 'scheduled', scheduledAt: '', durationMinutes: 15, notes: '',
     },
     validationSchema: bookingSchema(minScheduleAt),
-    action: bookConsultation,
-    prepare: (fd) => { key.current ??= crypto.randomUUID(); fd.set('idempotencyKey', key.current); people?.filter(isTicked).forEach((p) => fd.append('birthProfileIds', p._id)); }, // one key per booking attempt, reused on retry
+    action: async (_p, fd) => {
+      const r = readBooking(fd);
+      if (!('booking' in r)) return r;
+      setBooking(r.booking);
+      dialog.current?.showModal();
+      return {};
+    },
+    prepare: (fd) => { people?.filter(isTicked).forEach((p) => fd.append('birthProfileIds', p._id)); },
   });
   const { type, mode: when, durationMinutes: duration } = formik.values;
   const { setFieldValue } = formik;
   // The astrologer went offline while this form was open: "Start now" isn't possible any more.
   const mustSchedule = when === 'instant' && !a.isOnline;
   useEffect(() => { if (mustSchedule) void setFieldValue('mode', 'scheduled'); }, [mustSchedule, setFieldValue]);
-  const total = a.rates[type] * duration;
-  const missing = walletMinor === undefined ? 0 : Math.max(0, total - walletMinor);
-  const short = missing > 0;
+  const count = Math.max(1, people?.filter(isTicked).length ?? 0); // the price is per person; without anyone it is for one
+  const total = a.rates[type] * duration * count;
+
+  const paying = booking ? Math.max(1, booking.birthProfileIds.length) : count;
 
   if (!modes.length) return <p className="text-sm text-ink-600">This astrologer is not taking bookings right now.</p>;
 
@@ -102,21 +111,19 @@ export function BookingForm({ astrologer: a, walletMinor, userName, people, load
         <TextareaField name="notes" id="notes" label="Your question (optional)" rows={3} maxLength={1000} placeholder="e.g. Career change next year?" />
 
         <div className="rounded-2xl bg-fundo p-4 text-sm">
-          <div className="flex justify-between text-ink-600"><span>{formatMoney(a.rates[type])} × {duration} min</span><span className="font-ui font-semibold text-ink-900 tabular">{formatMoney(total)}</span></div>
-          {walletMinor !== undefined && <div className="mt-1.5 flex justify-between text-ink-600"><span>Wallet balance</span><span className={cx('font-ui font-semibold tabular', short ? 'text-danger' : 'text-ink-900')}>{formatMoney(walletMinor)}</span></div>}
+          <div className="flex justify-between text-ink-600"><span>{priceText(a.rates[type], duration, count)}</span><span className="font-ui font-semibold text-ink-900 tabular">{formatMoney(total)}</span></div>
+          {walletMinor !== undefined && <div className="mt-1.5 flex justify-between text-ink-600"><span>Wallet balance</span><span className={"font-ui font-semibold text-ink-900 tabular"}>{formatMoney(walletMinor)}</span></div>}
         </div>
 
         <FormMessage error={state.error} />
-        {short ? (
-          <Link href="/account/wallet" className="flex h-11 w-full items-center justify-center rounded-full bg-ink-900 text-sm font-semibold text-white hover:bg-ink-800">
-            Recharge {formatMoney(missing)} more
-          </Link>
-        ) : (
-          <Button type="submit" disabled={formik.isSubmitting || loadingPeople || !!editing} className="w-full">{formik.isSubmitting ? 'Booking…' : `Pay ${formatMoney(total)} and book`}</Button>
-        )}
-        {editing && !short && <p className="text-center text-xs font-medium text-ink-900">Save or cancel the customer details above first.</p>}
+        <Button type="submit" disabled={formik.isSubmitting || loadingPeople || !!editing} className="w-full">Pay {formatMoney(total)} and book</Button>
+        {editing && <p className="text-center text-xs font-medium text-ink-900">Save or cancel the customer details above first.</p>}
         <p className="text-center text-xs text-ink-600">Cancel before it starts for a full refund to your wallet.</p>
       </Form>
+      {/* Outside the form, so its Enter key and radio buttons don't submit it. */}
+      <PayDialog dialog={dialog} title={`${LABEL[(booking?.type as Mode | undefined) ?? type]} with ${a.name}`} sub={priceText(a.rates[(booking?.type as Mode | undefined) ?? type], booking?.durationMinutes ?? duration, paying)}
+        amountMinor={booking ? a.rates[booking.type as Mode] * booking.durationMinutes * paying : total}
+        item={JSON.stringify(booking)} onPay={(method, key, hide) => payBooking(booking!, method, key, hide)} onPaid={(id) => go(`/account/consultations/${id}`)} />
     </FormikProvider>
   );
 }

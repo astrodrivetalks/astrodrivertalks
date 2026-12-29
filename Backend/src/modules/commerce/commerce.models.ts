@@ -61,6 +61,10 @@ const transactionSchema = new Schema(
     paymentRef: String, // razorpay: the payment; stripe: the payment intent
     method: String, // upi | card | netbanking | wallet
     status: { type: String, enum: TRANSACTION_STATUSES, default: 'created' },
+    // A direct payment for a session (see consultations/purchase.service.ts).
+    purchase: Schema.Types.Mixed,
+    purchaseStatus: { type: String, enum: ['pending', 'done', 'failed'] },
+    purchaseError: String,
     failureReason: String,
     platform: { type: String, enum: ['web', 'android', 'ios', 'admin', 'api', 'system'], default: 'web' },
     idempotencyKey: String,

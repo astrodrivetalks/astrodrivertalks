@@ -29,7 +29,7 @@ function earliestSlotIST() {
 
 async function Booking({ a }: { a: PublicAstrologer }) {
   await connection(); // the earliest slot depends on the current time
-  return <BookingPanel slug={a.slug} minScheduleAt={earliestSlotIST()} astrologer={{ id: a._id, isOnline: a.isOnline, rates: a.rates, availability: a.availability }} />;
+  return <BookingPanel slug={a.slug} minScheduleAt={earliestSlotIST()} astrologer={{ id: a._id, name: a.displayName, isOnline: a.isOnline, rates: a.rates, availability: a.availability }} />;
 }
 
 async function Content({ params }: { params: Promise<{ slug: string }> }) {

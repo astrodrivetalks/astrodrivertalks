@@ -8,7 +8,7 @@ import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import type { Paged } from '@/lib/api/errors';
 import type { MyConsultation } from '@/lib/account/types';
-import { Alert, Avatar, ButtonLink, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
+import { Avatar, ButtonLink, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useSession } from '@/components/session/session-provider';
 import { can } from '@/lib/permissions';
@@ -20,8 +20,7 @@ const LIST_SKELETON = <div className="space-y-3"><Skeleton className="h-28" /><S
 
 export function List() {
   const params = useSearchParams();
-  const sp = { page: params.get('page') ?? undefined, booked: params.get('booked') ?? undefined };
-  const page = Math.max(1, Number(sp.page ?? 1) || 1);
+  const page = Math.max(1, Number(params.get('page') ?? 1) || 1);
   const asAstrologer = useSession().user?.userType === 'astrologer';
   const q = useApi<Paged<MyConsultation>>(`/me/consultations?page=${page}&limit=10${asAstrologer ? '&as=astrologer' : ''}`);
   // New bookings and status changes appear without reloading the page.
@@ -30,15 +29,14 @@ export function List() {
     const t = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, 20_000);
     return () => clearInterval(t);
   }, [reload]);
-  return <QueryView q={q} skeleton={LIST_SKELETON}>{(d) => <Body d={d} sp={sp} page={page} asAstrologer={asAstrologer} />}</QueryView>;
+  return <QueryView q={q} skeleton={LIST_SKELETON}>{(d) => <Body d={d} page={page} asAstrologer={asAstrologer} />}</QueryView>;
 }
 
-function Body({ d, sp, page, asAstrologer }: { d: Paged<MyConsultation>; sp: { booked?: string }; page: number; asAstrologer: boolean }) {
+function Body({ d, page, asAstrologer }: { d: Paged<MyConsultation>; page: number; asAstrologer: boolean }) {
   const canWrite = can(useSession().user, 'APP_CONSULTATIONS', 'WRITE');
   const pages = Math.ceil(d.total / d.limit);
   return (
     <>
-      {sp.booked && <div className="mb-5"><Alert tone="success">Booked <strong>{sp.booked}</strong>. Open it below to start. The amount has been held from your wallet, and the time starts when you are both there.</Alert></div>}
       {d.items.length ? (
         <ul className="space-y-3">
           {d.items.map((c) => {
@@ -53,7 +51,7 @@ function Body({ d, sp, page, asAstrologer }: { d: Paged<MyConsultation>; sp: { b
                         {asAstrologer ? (c.customerId?.name ?? 'Customer') : c.astrologerId ? <Link href={`/astrologers/${c.astrologerId.slug}`} className="hover:underline">{c.astrologerId.displayName}</Link> : 'Astrologer'}
                       </p>
                       <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-600">
-                        <I size={14} aria-hidden /> {c.type === 'audio' ? 'Call' : c.type === 'chat' ? 'Chat' : 'Video'} · {c.durationMinutes} min · {c.scheduledAt ? formatDateTime(c.scheduledAt) : `Booked ${formatDateTime(c.createdAt)}`}
+                        <I size={14} aria-hidden /> {c.type === 'audio' ? 'Call' : c.type === 'chat' ? 'Chat' : 'Video'} · {c.durationMinutes} min{(c.peopleCount ?? 1) > 1 && ` · ${c.peopleCount} people`} · {c.scheduledAt ? formatDateTime(c.scheduledAt) : `Booked ${formatDateTime(c.createdAt)}`}
                       </p>
                       <p className="mt-0.5 font-mono text-xs text-ink-400">{c.code}</p>
                     </div>

@@ -3,7 +3,7 @@ export interface PaymentOption { provider: 'razorpay' | 'stripe'; test: boolean 
 export interface LedgerEntry { _id: string; direction: 'credit' | 'debit'; category: string; balanceType: 'cash' | 'bonus'; amountMinor: number; balanceAfterMinor: number; description?: string; createdAt: string }
 export interface MyConsultation {
   _id: string; code: string; type: 'chat' | 'audio' | 'video'; mode: 'instant' | 'scheduled'; scheduledAt?: string; durationMinutes: number;
-  ratePerMinuteMinor: number; amountMinor: number; status: string; paymentStatus: string; notes?: string; createdAt: string; reviewed?: boolean;
+  ratePerMinuteMinor: number; peopleCount?: number; amountMinor: number; status: string; paymentStatus: string; notes?: string; createdAt: string; reviewed?: boolean;
   astrologerId?: { _id: string; displayName: string; slug: string; photoUrl?: string } | null;
   customerId?: { _id: string; name: string; photoUrl?: string } | null;
 }
@@ -15,6 +15,10 @@ export interface SessionState {
 }
 export interface SessionDetails extends SessionState {
   otherName: string; otherPhotoUrl?: string; notes?: string; callsReady: boolean;
+  /** Customer only: the price of a minute more (per person, times people), when it can be bought now. */
+  more?: { rateMinor: number; people: number } | null;
+  /** The new session in which the customer continues this ended one. */
+  nextId?: string | null;
   birthProfiles: Pick<BirthProfile, '_id' | 'profileName' | 'relationship' | 'birthDetails' | 'birthPlace'>[];
 }
 export interface ChatMessage { _id: string; senderRole: SessionRole; body: string; createdAt: string }

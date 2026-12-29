@@ -49,15 +49,18 @@ export async function credit(params: {
 export async function debit(params: {
   tenantId: Types.ObjectId; userId: Types.ObjectId | string; amountMinor: number; category: Category;
   reference?: Ref; description?: string; idempotencyKey: string; session: ClientSession;
+  /** For something just paid for directly: the bonus is left alone. */
+  cashOnly?: boolean;
 }) {
   const { tenantId, userId, amountMinor, session } = params;
   if (!Number.isInteger(amountMinor) || amountMinor <= 0) throw AppError.badRequest('Amount must be a positive integer');
 
   const wallet = await getOrCreateWallet(tenantId, userId, 'INR', session);
-  if (wallet!.balanceMinor + wallet!.bonusMinor < amountMinor) {
+  const bonusMinor = params.cashOnly ? 0 : wallet!.bonusMinor;
+  if (wallet!.balanceMinor + bonusMinor < amountMinor) {
     throw new AppError(402, 'INSUFFICIENT_BALANCE', 'Insufficient wallet balance. Please recharge.');
   }
-  const fromBonus = Math.min(wallet!.bonusMinor, amountMinor);
+  const fromBonus = Math.min(bonusMinor, amountMinor);
   const fromCash = amountMinor - fromBonus;
   const entries = [];
 

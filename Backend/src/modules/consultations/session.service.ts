@@ -5,6 +5,7 @@ import { AstrologerModel } from '../catalog/catalog.models.js';
 import { UserModel } from '../users/user.model.js';
 import { CONSULTATION_STATUSES, ConsultationModel } from './consultation.model.js';
 import { callAccess, callsConfigured, closeRoom } from './livekit.js';
+import { moreRate } from './purchase.service.js';
 import { ConsultationMessageModel } from './message.model.js';
 
 /**
@@ -40,9 +41,9 @@ const findOne = (id: Types.ObjectId) => ConsultationModel.findById(id).lean();
 const present = (at?: Date | null) => !!at && Date.now() - at.getTime() < PRESENT_MS;
 
 /** Marks a running session completed exactly once, whichever request gets there first. */
-async function complete(c: Consultation, endedAt: Date): Promise<Consultation> {
+async function complete(c: Consultation, endedAt: Date, onlyIf: object = {}): Promise<Consultation> {
   const done = await ConsultationModel.findOneAndUpdate(
-    { _id: c._id, status: 'in_progress' }, { $set: { status: 'completed', endedAt } }, { returnDocument: 'after' },
+    { _id: c._id, status: 'in_progress', ...onlyIf }, { $set: { status: 'completed', endedAt } }, { returnDocument: 'after' },
   ).lean();
   if (!done) return (await findOne(c._id)) ?? c;
   await Promise.all([
@@ -52,8 +53,9 @@ async function complete(c: Consultation, endedAt: Date): Promise<Consultation> {
   return done;
 }
 
+// Only if the end is still the one that was read: the customer may just have paid for more time.
 const completeIfOver = async (c: Consultation) =>
-  c.status === 'in_progress' && c.endsAt && c.endsAt.getTime() <= Date.now() ? complete(c, c.endsAt) : c;
+  c.status === 'in_progress' && c.endsAt && c.endsAt.getTime() <= Date.now() ? complete(c, c.endsAt, { endsAt: c.endsAt }) : c;
 
 /** Completes sessions whose time ran out after both people had left. Called before a list is shown. */
 export async function completeOverdue(filter: Record<string, unknown>) {
@@ -85,7 +87,9 @@ export function view(c: Consultation, role: Role) {
 export async function details(ctx: Ctx, id: string) {
   const { c, role } = await load(ctx, id);
   const shared = c.birthProfileIds?.length ? c.birthProfileIds : c.birthProfileId ? [c.birthProfileId] : [];
-  const [astrologer, customer, birthProfiles] = await Promise.all([
+  const [more, next, astrologer, customer, birthProfiles] = await Promise.all([
+    role === 'customer' ? moreRate(c) : null,
+    c.status === 'completed' && c.endedAt ? ConsultationModel.findOne({ tenantId: c.tenantId, customerId: c.customerId, astrologerId: c.astrologerId, status: { $in: OPEN }, mode: 'instant', createdAt: { $gte: c.endedAt } }, { _id: 1 }).sort({ createdAt: -1 }).lean() : null,
     AstrologerModel.findById(c.astrologerId, { displayName: 1, photoUrl: 1 }).lean(),
     UserModel.findById(c.customerId, { name: 1, photoUrl: 1 }).lean(),
     role === 'astrologer' && shared.length && [...OPEN, 'completed'].includes(c.status)
@@ -96,6 +100,8 @@ export async function details(ctx: Ctx, id: string) {
     ...view(c, role), notes: c.notes, birthProfiles, birthProfile: birthProfiles[0] ?? null, // the single one is for clients from before several could be shared
     otherName: (role === 'customer' ? astrologer?.displayName : customer?.name) ?? (role === 'customer' ? 'Astrologer' : 'Customer'),
     otherPhotoUrl: (role === 'customer' ? astrologer : customer)?.photoUrl,
+    more, // for the customer: the price of a minute more, when it can be bought
+    nextId: next ? String(next._id) : null, // the customer paid to continue in this new session
     callsReady: c.type === 'chat' || callsConfigured(),
   };
 }

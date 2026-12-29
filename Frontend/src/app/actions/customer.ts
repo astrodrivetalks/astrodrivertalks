@@ -6,6 +6,7 @@ import { apiFetch, invalidate } from '@/lib/api/browser';
 import { CITIES } from '@/lib/account/cities';
 import type { BirthProfile } from '@/lib/account/types';
 import { go } from '@/lib/nav';
+import { payDirect, type PayMethod, type PayResult } from '@/lib/payments/pay-session';
 import { goToStripe, payWithRazorpay, type Checkout } from '@/lib/payments/checkout';
 
 const randomUUID = () => crypto.randomUUID();
@@ -55,31 +56,30 @@ export async function checkPromo(code: string, amountRupees: number): Promise<{ 
 }
 
 // ---- Consultations ------------------------------------------------------
-export async function bookConsultation(_p: FormState, fd: FormData): Promise<FormState> {
+export type Booking = { type: string; durationMinutes: number; birthProfileIds: string[] } & Record<string, unknown>;
+/** The booking form's values as the API wants them, or what is still missing. */
+export function readBooking(fd: FormData): { booking: Booking } | FormState {
   const mode = str(fd, 'mode');
   const scheduledLocal = str(fd, 'scheduledAt');
-  const body = {
+  if (mode === 'scheduled' && !scheduledLocal) return { fieldErrors: { scheduledAt: 'Choose a date and time.' } };
+  return { booking: {
     astrologerId: str(fd, 'astrologerId'),
     type: str(fd, 'type'),
     mode,
     durationMinutes: Number(str(fd, 'durationMinutes')),
-    ...(mode === 'scheduled' && scheduledLocal ? { scheduledAt: new Date(`${scheduledLocal}:00+05:30`).toISOString() } : {}),
+    ...(mode === 'scheduled' ? { scheduledAt: new Date(`${scheduledLocal}:00+05:30`).toISOString() } : {}),
     birthProfileIds: fd.getAll('birthProfileIds').map(String),
     ...(str(fd, 'notes') ? { notes: str(fd, 'notes') } : {}),
-    idempotencyKey: str(fd, 'idempotencyKey') || randomUUID(),
-  };
-  if (mode === 'scheduled' && !scheduledLocal) return { fieldErrors: { scheduledAt: 'Choose a date and time.' } };
-  let code: string;
+  } };
+}
+
+export async function payBooking(booking: Booking, method: PayMethod, idempotencyKey: string, onWindow: () => void): Promise<PayResult> {
+  if (method !== 'wallet') return payDirect('/me/consultations/pay', { ...booking, idempotencyKey, ...(method === 'direct' ? {} : { provider: method }) }, onWindow);
   try {
-    const c = await apiFetch<{ code: string }>('/me/consultations', { method: 'POST', body: JSON.stringify(body) });
-    code = c.code;
-  } catch (e) {
-    if (e instanceof ApiError && e.code === 'INSUFFICIENT_BALANCE') return { error: 'Your wallet balance is too low for this session. Recharge and try again.', fieldErrors: { wallet: 'low' } };
-    return fail(e);
-  }
-  invalidate();
-  redirect(`/account/consultations?booked=${encodeURIComponent(code)}`);
-  return {};
+    const c = await apiFetch<{ _id: string }>('/me/consultations', { method: 'POST', body: JSON.stringify({ ...booking, idempotencyKey }) });
+    invalidate();
+    return { consultationId: c._id };
+  } catch (e) { return { error: fail(e).error }; }
 }
 
 export async function cancelConsultation(id: string, _p: FormState, fd: FormData): Promise<FormState> {

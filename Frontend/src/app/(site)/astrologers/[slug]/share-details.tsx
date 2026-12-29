@@ -40,7 +40,7 @@ export function ShareDetails({ people, isTicked, onTick, editing, onEdit, userNa
   return (
     <fieldset>
       <legend className="text-sm font-medium text-ink-900">Share customer details</legend>
-      <p className="mt-0.5 text-xs text-ink-600">Tick who this session is about. The astrologer sees only the people you tick.</p>
+      <p className="mt-0.5 text-xs text-ink-600">Tick who this session is about. The astrologer sees only the people you tick. The price is for each person.</p>
       <ul className="mt-2 space-y-2">
         {people.map((p) => {
           const { dateOfBirth, localTime } = p.birthDetails;
