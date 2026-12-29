@@ -7,9 +7,10 @@ import { RequirePermission } from '@/components/session/require-permission';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import type { Paged } from '@/lib/api/errors';
+import { relationshipLabel } from '@/lib/account/relationships';
 import type { BirthProfile } from '@/lib/account/types';
 import { Alert, Badge, ButtonLink, Card, EmptyState, Skeleton } from '@/components/ui';
-import { formatDate, humanize } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 
 const LIST_SKELETON = <div className="grid grid-cols-1 gap-4 md:grid-cols-2"><Skeleton className="h-36" /><Skeleton className="h-36" /></div>;
 
@@ -34,7 +35,7 @@ function Body({ d, sp }: { d: Paged<BirthProfile>; sp: { saved?: string; deleted
                   <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-100 text-xl text-ink-900 group-hover:bg-primary-500" aria-hidden>✦</span>
                   <div>
                     <p className="font-display text-lg font-semibold text-ink-900">{p.profileName}</p>
-                    <p className="text-sm text-ink-600">{humanize(p.relationship)}</p>
+                    <p className="text-sm text-ink-600">{relationshipLabel(p.relationship)}</p>
                   </div>
                 </div>
                 {p.isDefault && <Badge tone="primary">Default</Badge>}

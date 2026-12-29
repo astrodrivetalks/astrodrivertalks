@@ -7,6 +7,7 @@ import { PhotoEditor } from '@/components/photo-editor';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
 import type { Paged } from '@/lib/api/errors';
+import { relationshipLabel } from '@/lib/account/relationships';
 import type { BirthProfile, MyConsultation, WalletSummary } from '@/lib/account/types';
 import { AccountTitle } from '@/components/site/account-title';
 import { Avatar, ButtonLink, Card, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
@@ -105,7 +106,7 @@ function OverviewBody({ user, wallet, cons, profiles }: { user: { name: string; 
                     <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 font-display text-ink-900" aria-hidden>✦</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold text-ink-900">{p.profileName} {p.isDefault && <span className="ml-1 text-xs font-medium text-ink-600">· Default</span>}</p>
-                      <p className="text-xs text-ink-600">{humanize(p.relationship)} · {p.birthDetails.dateOfBirth} · {p.birthPlace.city}</p>
+                      <p className="text-xs text-ink-600">{relationshipLabel(p.relationship)} · {p.birthDetails.dateOfBirth} · {p.birthPlace.city}</p>
                     </div>
                   </Link>
                 </li>

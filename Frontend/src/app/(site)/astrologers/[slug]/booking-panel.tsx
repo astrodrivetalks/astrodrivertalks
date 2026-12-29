@@ -3,6 +3,7 @@
 import { useSession } from '@/components/session/session-provider';
 import { QueryView } from '@/components/session/query-view';
 import { useApi } from '@/lib/api/use-api';
+import type { BirthProfile } from '@/lib/account/types';
 import type { Paged } from '@/lib/api/errors';
 import { useIsOnline } from '@/lib/site/online';
 import { can } from '@/lib/permissions';
@@ -24,7 +25,7 @@ export function BookingPanel({ slug, astrologer: loaded, minScheduleAt }: Props)
   const canBook = isCustomer && can(user, 'APP_CONSULTATIONS', 'WRITE');
   const seesWallet = can(user, 'APP_WALLET', 'READ');
   const wallet = useApi<{ totalMinor: number }>(canBook && seesWallet ? '/me/wallet' : null);
-  const profiles = useApi<Paged<{ _id: string; profileName: string; isDefault: boolean }>>(canBook && can(user, 'APP_BIRTH_PROFILES', 'READ') ? '/birth-profiles?limit=50' : null);
+  const profiles = useApi<Paged<BirthProfile>>(canBook && can(user, 'APP_BIRTH_PROFILES', 'READ') ? '/birth-profiles?limit=50' : null);
 
   if (status === 'loading') return <Skeleton className="h-64" />;
   if (!user) {
@@ -43,8 +44,11 @@ export function BookingPanel({ slug, astrologer: loaded, minScheduleAt }: Props)
       minScheduleAt={minScheduleAt}
       astrologer={astrologer}
       walletMinor={walletMinor}
-      canAddProfile={can(user, 'APP_BIRTH_PROFILES', 'WRITE')}
-      profiles={(profiles.data?.items ?? []).map((p) => ({ id: p._id, name: p.profileName, isDefault: p.isDefault }))}
+      userName={user.name}
+      people={profiles.data?.items}
+      loadingPeople={profiles.loading && !profiles.data}
+      canAddPeople={can(user, 'APP_BIRTH_PROFILES', 'WRITE')}
+      canDeletePeople={can(user, 'APP_BIRTH_PROFILES', 'DELETE')}
     />
   );
   if (!seesWallet) return form();

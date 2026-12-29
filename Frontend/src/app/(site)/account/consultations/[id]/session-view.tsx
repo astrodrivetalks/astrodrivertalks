@@ -1,15 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Clock, LogOut } from 'lucide-react';
 import { NotFoundCard, QueryView } from '@/components/session/query-view';
 import { useSession } from '@/components/session/session-provider';
 import { AccountTitle } from '@/components/site/account-title';
-import { Alert, Avatar, Button, ButtonLink, Card, Skeleton, StatusBadge } from '@/components/ui';
+import { Alert, Avatar, Button, ButtonLink, Card, Skeleton, StatusBadge, cx } from '@/components/ui';
 import { apiFetch, invalidate, toApiError } from '@/lib/api/browser';
 import { openSessionSocket } from '@/lib/api/session-socket';
 import { useApi } from '@/lib/api/use-api';
+import { relationshipLabel } from '@/lib/account/relationships';
 import type { ChatMessage, SessionDetails, SessionState } from '@/lib/account/types';
 import { formatDate, formatDateTime, humanize } from '@/lib/format';
 import { can } from '@/lib/permissions';
@@ -52,8 +53,9 @@ function Session({ details: d }: { details: SessionDetails }) {
   return (
     <>
       <AccountTitle title={`${humanize(KIND[d.type])} with ${d.otherName}`} sub={`${d.durationMinutes} minutes · ${d.code}`} action={<StatusBadge value={s.status} />} />
-      {OPEN.includes(s.status) ? <Lobby d={d} canJoin={can(user, 'APP_CONSULTATIONS', 'WRITE')} busy={busy} error={error} onJoin={join} /> : <Finished d={d} status={s.status} />}
-      <SharedDetails d={d} />
+      <WithDetails d={d}>
+        {OPEN.includes(s.status) ? <Lobby d={d} canJoin={can(user, 'APP_CONSULTATIONS', 'WRITE')} busy={busy} error={error} onJoin={join} /> : <Finished d={d} status={s.status} />}
+      </WithDetails>
     </>
   );
 }
@@ -84,21 +86,38 @@ function Lobby({ d, canJoin, busy, error, onJoin }: { d: SessionDetails; canJoin
   );
 }
 
-/** Birth details the customer chose to share, and their question. The API sends the birth details to the astrologer only. */
+/** The people whose birth details the customer chose to share, and their question. The API sends the birth details to the astrologer only. */
 function SharedDetails({ d }: { d: SessionDetails }) {
-  const p = d.birthProfile;
-  if (!p && !d.notes) return null;
   return (
-    <Card className="mt-6 p-5 text-sm text-ink-800">
-      {d.notes && <p><span className="font-semibold text-ink-900">Question:</span> {d.notes}</p>}
-      {p && (
-        <p className={d.notes ? 'mt-2' : undefined}>
-          <span className="font-semibold text-ink-900">Birth details ({p.profileName}):</span> {formatDate(p.birthDetails.dateOfBirth)}
-          {p.birthDetails.localTime ? `, ${p.birthDetails.localTime.slice(0, 5)}` : ''} ({p.birthDetails.timeAccuracy === 'unknown' ? 'time unknown' : `time ${p.birthDetails.timeAccuracy}, ${p.birthDetails.timeZone}`}) · {[p.birthPlace.city, p.birthPlace.state, p.birthPlace.countryCode].filter(Boolean).join(', ')}
-          {' '}({p.birthPlace.latitude}, {p.birthPlace.longitude})
-        </p>
+    <Card className="p-5 text-sm text-ink-800">
+      {d.notes && <p className="[overflow-wrap:anywhere] whitespace-pre-line"><span className="font-semibold text-ink-900">Question:</span> {d.notes}</p>}
+      {d.birthProfiles.length > 0 && (
+        <ul className={cx('space-y-2', d.notes && 'mt-3')} aria-label="Customer details">
+          {d.birthProfiles.map(({ _id, profileName, relationship, birthDetails: b, birthPlace: at }) => (
+            <li key={_id} className="rounded-2xl bg-fundo p-3 [overflow-wrap:anywhere]">
+              <span className="font-semibold text-ink-900">{profileName}</span> ({relationship === 'self' ? 'the customer' : relationshipLabel(relationship)}): {formatDate(b.dateOfBirth)}
+              {b.localTime ? `, ${b.localTime.slice(0, 5)}` : ''} ({[b.timeAccuracy === 'unknown' ? 'time unknown' : `time ${b.timeAccuracy}`, b.timeZone].filter(Boolean).join(', ')}) · {[at.city, at.state, at.countryCode].filter(Boolean).join(', ')}
+              {at.latitude !== undefined && at.longitude !== undefined && ` (${at.latitude}, ${at.longitude})`}
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
+  );
+}
+
+const hasDetails = (d: SessionDetails) => d.birthProfiles.length > 0 || !!d.notes;
+
+/** The question and birth details stay in view on the right; below the session on small screens. */
+function WithDetails({ d, children }: { d: SessionDetails; children: ReactNode }) {
+  if (!hasDetails(d)) return children;
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="min-w-0">{children}</div>
+      <aside aria-label="Question and customer details" className="min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
+        <SharedDetails d={d} />
+      </aside>
+    </div>
   );
 }
 
@@ -198,25 +217,26 @@ function Live({ details: d, call, onLeave, onEnded }: { details: SessionDetails;
   }
 
   return (
-    <div className="space-y-4">
-      <Card className="flex flex-wrap items-center gap-4 p-4">
-        <Avatar name={d.otherName} photo={d.otherPhotoUrl} size={44} online={state.otherPresent} />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate font-semibold text-ink-900">{d.otherName}</h1>
-          <p className="text-xs text-ink-600" role="status">{!connected ? 'Connecting…' : state.otherPresent ? 'Here now' : state.startedAt ? 'Away' : `Waiting for ${d.otherName} to join`}</p>
+    <WithDetails d={d}>
+      <div className="space-y-4">
+        <Card className="flex flex-wrap items-center gap-4 p-4">
+          <Avatar name={d.otherName} photo={d.otherPhotoUrl} size={44} online={state.otherPresent} />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-semibold text-ink-900">{d.otherName}</h1>
+            <p className="text-xs text-ink-600" role="status">{!connected ? 'Connecting…' : state.otherPresent ? 'Here now' : state.startedAt ? 'Away' : `Waiting for ${d.otherName} to join`}</p>
+          </div>
+          <Countdown endsAt={endsAt} minutes={d.durationMinutes} />
+          <Button variant="outline" size="sm" onClick={onLeave}><LogOut size={16} aria-hidden /> Leave</Button>
+          {d.role === 'customer' && state.status === 'in_progress' && <Button variant="danger" size="sm" onClick={end}>End session</Button>}
+        </Card>
+        {offline && <Alert tone="warning">Connection problem. Reconnecting…</Alert>}
+        {error && <Alert tone="danger">{error}</Alert>}
+        <div className={!call ? undefined : hasDetails(d) ? 'space-y-4' : 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]'}>
+          {call && <Call access={call} type={d.type as 'audio' | 'video'} otherName={d.otherName} otherPhoto={d.otherPhotoUrl} onConnected={() => setConnected(true)} onLeave={onLeave} />}
+          <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} onSend={send} /></Card>
         </div>
-        <Countdown endsAt={endsAt} minutes={d.durationMinutes} />
-        <Button variant="outline" size="sm" onClick={onLeave}><LogOut size={16} aria-hidden /> Leave</Button>
-        {d.role === 'customer' && state.status === 'in_progress' && <Button variant="danger" size="sm" onClick={end}>End session</Button>}
-      </Card>
-      {offline && <Alert tone="warning">Connection problem. Reconnecting…</Alert>}
-      {error && <Alert tone="danger">{error}</Alert>}
-      <div className={call ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : undefined}>
-        {call && <Call access={call} type={d.type as 'audio' | 'video'} otherName={d.otherName} otherPhoto={d.otherPhotoUrl} onConnected={() => setConnected(true)} onLeave={onLeave} />}
-        <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} onSend={send} /></Card>
       </div>
-      <SharedDetails d={d} />
-    </div>
+    </WithDetails>
   );
 }
 

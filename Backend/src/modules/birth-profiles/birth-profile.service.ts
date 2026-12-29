@@ -56,7 +56,7 @@ export async function update(owner: Owner, id: string, input: UpdateBirthProfile
       }
       const updated = await BirthProfileModel.findOneAndUpdate(
         { _id: id, ...ownerFilter(owner) },
-        { $set: flatten(input) },
+        { $set: toSet(input) },
         { returnDocument: 'after', runValidators: true, session },
       ).lean();
       if (!updated) throw AppError.notFound('Birth profile not found');
@@ -75,12 +75,12 @@ export async function remove(owner: Owner, id: string) {
   if (res.matchedCount === 0) throw AppError.notFound('Birth profile not found');
 }
 
-/** Converts nested partial updates to dot-paths so sibling fields are not overwritten. */
-function flatten(obj: Record<string, unknown>, prefix = ''): Record<string, unknown> {
-  return Object.entries(obj).reduce<Record<string, unknown>>((acc, [k, v]) => {
-    const path = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === 'object' && !Array.isArray(v)) Object.assign(acc, flatten(v as Record<string, unknown>, path));
-    else if (v !== undefined) acc[path] = v;
-    return acc;
-  }, {});
+/**
+ * The birth details and the place are sent whole and replace the old ones, so an old time or old coordinates don't stay
+ * behind. Preferences are merged.
+ */
+function toSet({ preferences, ...rest }: UpdateBirthProfileInput) {
+  const set: Record<string, unknown> = { ...rest };
+  for (const [k, v] of Object.entries(preferences ?? {})) set[`preferences.${k}`] = v;
+  return Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
 }

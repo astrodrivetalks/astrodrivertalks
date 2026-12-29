@@ -3,6 +3,8 @@
 // Customer form handlers. They run in the browser and call the API directly (visible in DevTools → Network).
 import { ApiError } from '@/lib/api/errors';
 import { apiFetch, invalidate } from '@/lib/api/browser';
+import { CITIES } from '@/lib/account/cities';
+import type { BirthProfile } from '@/lib/account/types';
 import { go } from '@/lib/nav';
 
 const randomUUID = () => crypto.randomUUID();
@@ -54,7 +56,7 @@ export async function bookConsultation(_p: FormState, fd: FormData): Promise<For
     mode,
     durationMinutes: Number(str(fd, 'durationMinutes')),
     ...(mode === 'scheduled' && scheduledLocal ? { scheduledAt: new Date(`${scheduledLocal}:00+05:30`).toISOString() } : {}),
-    ...(str(fd, 'birthProfileId') ? { birthProfileId: str(fd, 'birthProfileId') } : {}),
+    birthProfileIds: fd.getAll('birthProfileIds').map(String),
     ...(str(fd, 'notes') ? { notes: str(fd, 'notes') } : {}),
     idempotencyKey: str(fd, 'idempotencyKey') || randomUUID(),
   };
@@ -132,6 +134,40 @@ export async function deleteBirthProfile(id: string) {
   await apiFetch(`/birth-profiles/${id}`, { method: 'DELETE' });
   invalidate();
   redirect('/account/profiles?deleted=1');
+}
+
+/** One person of the booking form's list. Saved as a birth profile, so the list belongs to the account. */
+export async function savePerson(old: BirthProfile | null, _p: FormState, fd: FormData): Promise<FormState> {
+  const time = str(fd, 'localTime');
+  const place = str(fd, 'city');
+  const samePlace = !!old && old.birthPlace.city === place;
+  const known = CITIES.find((c) => c.city.toLowerCase() === place.toLowerCase());
+  const timeZone = samePlace ? old.birthDetails.timeZone : known?.tz;
+  const body = {
+    profileName: str(fd, 'profileName'), relationship: str(fd, 'relationship'),
+    birthDetails: {
+      dateOfBirth: str(fd, 'dateOfBirth'), gender: old?.birthDetails.gender ?? 'undisclosed', ...(timeZone ? { timeZone } : {}),
+      ...(time ? { localTime: time, timeAccuracy: old?.birthDetails.timeAccuracy === 'approximate' ? 'approximate' : 'known' } : { timeAccuracy: 'unknown' }),
+    },
+    // For a place that isn't in the list only its name is saved: a guessed country or time zone would give a wrong chart.
+    birthPlace: samePlace ? old.birthPlace : known ? { city: known.city, ...(known.state ? { state: known.state } : {}), countryCode: known.country, latitude: known.lat, longitude: known.lng } : { city: place },
+    ...(old ? {} : { shareInBookings: true }),
+  };
+  try {
+    await apiFetch(old ? `/birth-profiles/${old._id}` : '/birth-profiles', { method: old ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+  } catch (e) { return fail(e); }
+  invalidate();
+  return { ok: 'Saved.' };
+}
+
+/** Remembers the tick for the next visit. This booking uses the tick on the page, so a failure needs no message. */
+export const tickPerson = (id: string, shareInBookings: boolean) =>
+  apiFetch(`/birth-profiles/${id}`, { method: 'PATCH', body: JSON.stringify({ shareInBookings }) }).catch(() => undefined);
+
+export async function removePerson(id: string): Promise<FormState> {
+  try { await apiFetch(`/birth-profiles/${id}`, { method: 'DELETE' }); } catch (e) { return fail(e); }
+  invalidate();
+  return { ok: 'Deleted.' };
 }
 
 // ---- Support ------------------------------------------------------------

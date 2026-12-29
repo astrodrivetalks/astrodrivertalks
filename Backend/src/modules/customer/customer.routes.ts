@@ -127,9 +127,10 @@ customerRouter.post('/consultations', can('APP_CONSULTATIONS.WRITE'), asyncHandl
   const b = z.object({
     astrologerId: objectId, type: z.enum(['chat', 'audio', 'video']), mode: z.enum(['instant', 'scheduled']),
     scheduledAt: z.coerce.date().optional(), durationMinutes: z.number().int().min(5).max(120),
-    birthProfileId: objectId.optional(), notes: z.string().max(1000).optional(), idempotencyKey: z.string().min(8).max(80).optional(),
+    birthProfileIds: z.array(objectId).max(25).optional(), birthProfileId: objectId.optional(), notes: z.string().max(1000).optional(), idempotencyKey: z.string().min(8).max(80).optional(),
   }).parse(req.body);
-  const c = await consultations.book(ctx(req), { ...b, idempotencyKey: b.idempotencyKey ?? crypto.randomUUID() });
+  const birthProfileIds = b.birthProfileIds ?? (b.birthProfileId ? [b.birthProfileId] : []); // older clients send one
+  const c = await consultations.book(ctx(req), { ...b, birthProfileIds, idempotencyKey: b.idempotencyKey ?? crypto.randomUUID() });
   auditChange(req, { after: c });
   res.status(201).json({ success: true, data: c });
 }));

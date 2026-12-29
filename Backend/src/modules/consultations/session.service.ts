@@ -83,15 +83,16 @@ export function view(c: Consultation, role: Role) {
 /** Everything the session page needs before joining. The birth details are the ones the customer chose to share. */
 export async function details(ctx: Ctx, id: string) {
   const { c, role } = await load(ctx, id);
-  const [astrologer, customer, birthProfile] = await Promise.all([
+  const shared = c.birthProfileIds?.length ? c.birthProfileIds : c.birthProfileId ? [c.birthProfileId] : [];
+  const [astrologer, customer, birthProfiles] = await Promise.all([
     AstrologerModel.findById(c.astrologerId, { displayName: 1, photoUrl: 1 }).lean(),
     UserModel.findById(c.customerId, { name: 1, photoUrl: 1 }).lean(),
-    role === 'astrologer' && c.birthProfileId && OPEN.includes(c.status)
-      ? BirthProfileModel.findOne({ _id: c.birthProfileId, tenantId: ctx.tenantId, userId: c.customerId, deletedAt: null }, { profileName: 1, birthDetails: 1, birthPlace: 1 }).lean()
-      : null,
+    role === 'astrologer' && shared.length && OPEN.includes(c.status)
+      ? BirthProfileModel.find({ _id: { $in: shared }, tenantId: ctx.tenantId, userId: c.customerId, deletedAt: null }, { profileName: 1, relationship: 1, birthDetails: 1, birthPlace: 1 }).sort({ createdAt: 1 }).lean()
+      : [],
   ]);
   return {
-    ...view(c, role), notes: c.notes, birthProfile,
+    ...view(c, role), notes: c.notes, birthProfiles, birthProfile: birthProfiles[0] ?? null, // the single one is for clients from before several could be shared
     otherName: (role === 'customer' ? astrologer?.displayName : customer?.name) ?? (role === 'customer' ? 'Astrologer' : 'Customer'),
     otherPhotoUrl: (role === 'customer' ? astrologer : customer)?.photoUrl,
     callsReady: c.type === 'chat' || callsConfigured(),

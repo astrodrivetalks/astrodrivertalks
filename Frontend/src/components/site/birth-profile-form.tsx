@@ -3,6 +3,7 @@
 import { FormikProvider, Form } from 'formik';
 import { saveBirthProfile, type FormState } from '@/app/actions/customer';
 import type { BirthProfile } from '@/lib/account/types';
+import { RELATIONSHIPS } from '@/lib/account/relationships';
 import { CITIES } from '@/lib/account/cities';
 import { useActionFormik } from '@/lib/forms/formik';
 import { birthProfileSchema } from '@/lib/forms/schemas';
@@ -10,7 +11,6 @@ import { Button } from '@/components/ui';
 import { FormMessage } from '@/components/ui/form';
 import { CheckboxField, SelectField, TextField } from '@/components/ui/formik-fields';
 
-const RELATIONSHIPS = ['self', 'spouse', 'partner', 'child', 'father', 'mother', 'sibling', 'friend', 'other'];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1).replace(/_/g, ' ');
 
 // API error names → form field names
@@ -30,10 +30,10 @@ export function BirthProfileForm({ profile, readOnly = false }: { profile?: Birt
       dateOfBirth: profile?.birthDetails.dateOfBirth ?? '',
       timeAccuracy: profile?.birthDetails.timeAccuracy ?? 'known',
       localTime: profile?.birthDetails.localTime?.slice(0, 5) ?? '',
-      timeZone: profile?.birthDetails.timeZone ?? 'Asia/Kolkata',
+      timeZone: profile ? profile.birthDetails.timeZone ?? '' : 'Asia/Kolkata',
       city: bp?.city ?? '',
       state: bp?.state ?? '',
-      countryCode: bp?.countryCode ?? 'IN',
+      countryCode: bp ? bp.countryCode ?? '' : 'IN',
       latitude: bp?.latitude?.toString() ?? '',
       longitude: bp?.longitude?.toString() ?? '',
       astrologySystem: profile?.preferences?.astrologySystem ?? 'vedic',
@@ -60,7 +60,7 @@ export function BirthProfileForm({ profile, readOnly = false }: { profile?: Birt
           <h2 className="font-display text-lg font-semibold text-ink-900 sm:col-span-2">Who is this for?</h2>
           <TextField name="profileName" id="profileName" label="Profile name" placeholder="e.g. Me, Amma, Arjun" maxLength={80} />
           <SelectField name="relationship" id="relationship" label="Relationship">
-            {RELATIONSHIPS.map((r) => <option key={r} value={r}>{cap(r)}</option>)}
+            {RELATIONSHIPS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </SelectField>
           <SelectField name="gender" id="gender" label="Gender">
             {['female', 'male', 'other', 'undisclosed'].map((g) => <option key={g} value={g}>{g === 'undisclosed' ? 'Prefer not to say' : cap(g)}</option>)}

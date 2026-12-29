@@ -70,6 +70,13 @@ export const birthProfileSchema = yup.object({
   astrologySystem: t(), chartStyle: t(), language: t(),
 });
 
+/** The short form for one person, in the booking form. */
+export const personSchema = birthProfileSchema.pick(['dateOfBirth', 'city']).shape({
+  profileName: t().required('Enter the name.').max(80, 'At most 80 characters.'),
+  relationship: t().required('Choose the relationship.'),
+  localTime: t().matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Use HH:MM.', excludeEmptyString: true }),
+});
+
 export const ticketSchema = yup.object({
   subject: t().required('Add a short subject.').min(3, 'At least 3 characters.').max(140, 'At most 140 characters.'),
   category: t(),
@@ -91,7 +98,6 @@ export const bookingSchema = (minScheduleAt: string) => yup.object({
     then: (s) => s.required('Choose a date and time.').test('future', 'Choose a time at least a few minutes from now.', (v) => !v || v >= minScheduleAt),
   }),
   durationMinutes: yup.number().required().min(5).max(120),
-  birthProfileId: t(),
   notes: t().max(1000, 'At most 1,000 characters.'),
 });
 

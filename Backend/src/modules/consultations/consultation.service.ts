@@ -3,6 +3,7 @@ import { ConsultationModel } from './consultation.model.js';
 import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
 import { TransactionModel, WalletLedgerModel } from '../commerce/commerce.models.js';
 import { credit, debit, withTransaction } from '../commerce/wallet.service.js';
+import { BirthProfileModel } from '../birth-profiles/birth-profile.model.js';
 import { nextCode } from '../users/counter.model.js';
 import { UserModel } from '../users/user.model.js';
 import { AppError } from '../../shared/errors/AppError.js';
@@ -11,7 +12,7 @@ type Ctx = { tenantId: Types.ObjectId; userId: string };
 
 export async function book(ctx: Ctx, input: {
   astrologerId: string; type: 'chat' | 'audio' | 'video'; mode: 'instant' | 'scheduled';
-  scheduledAt?: Date; durationMinutes: number; birthProfileId?: string; notes?: string; idempotencyKey: string;
+  scheduledAt?: Date; durationMinutes: number; birthProfileIds?: string[]; notes?: string; idempotencyKey: string;
 }) {
   const astrologer = await AstrologerModel.findOne({ _id: input.astrologerId, tenantId: ctx.tenantId, status: 'approved' });
   if (!astrologer) throw AppError.notFound('Astrologer not available');
@@ -29,11 +30,15 @@ export async function book(ctx: Ctx, input: {
   const existing = await TransactionModel.findOne({ tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey });
   if (existing) return ConsultationModel.findById(existing.consultationId).lean();
 
+  const birthProfileIds = [...new Set(input.birthProfileIds ?? [])];
+  const found = birthProfileIds.length ? await BirthProfileModel.countDocuments({ _id: { $in: birthProfileIds }, tenantId: ctx.tenantId, userId: ctx.userId, deletedAt: null }) : 0;
+  if (found !== birthProfileIds.length) throw AppError.badRequest('One of the people you want to share is no longer saved. Reload the page and choose again.');
+
   return withTransaction(async (session) => {
     const code = await nextCode(ctx.tenantId, 'consultations', 'CON');
     const [consultation] = await ConsultationModel.create([{
       tenantId: ctx.tenantId, code, customerId: ctx.userId, astrologerId: astrologer._id,
-      birthProfileId: input.birthProfileId, type: input.type, mode: input.mode, scheduledAt: input.scheduledAt,
+      birthProfileIds, type: input.type, mode: input.mode, scheduledAt: input.scheduledAt,
       durationMinutes: input.durationMinutes, ratePerMinuteMinor: rate, amountMinor, currency: astrologer.currency,
       status: 'confirmed', paymentStatus: 'paid', notes: input.notes,
     }], { session });

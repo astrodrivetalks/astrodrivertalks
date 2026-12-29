@@ -1,41 +1,49 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FormikProvider, Form } from 'formik';
 import { MessageCircle, Phone, Video } from 'lucide-react';
-import { bookConsultation, type FormState } from '@/app/actions/customer';
-import { Button, cx } from '@/components/ui';
+import { bookConsultation, tickPerson, type FormState } from '@/app/actions/customer';
+import { Button, Skeleton, cx } from '@/components/ui';
 import { FormMessage } from '@/components/ui/form';
 import { FieldError, SelectField, TextareaField, TextField } from '@/components/ui/formik-fields';
 import { useActionFormik } from '@/lib/forms/formik';
 import { bookingSchema } from '@/lib/forms/schemas';
 import { formatMoney } from '@/lib/format';
+import type { BirthProfile } from '@/lib/account/types';
+import { ShareDetails } from './share-details';
 
 type Mode = 'chat' | 'audio' | 'video';
 interface Props {
   astrologer: { id: string; isOnline: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
   /** Missing when the role can't see the wallet; the API still checks the balance. */
   walletMinor?: number;
-  canAddProfile: boolean;
-  profiles: { id: string; name: string; isDefault: boolean }[];
+  userName?: string;
+  /** The customer's saved people. Missing when the role can't see them, or while they load. */
+  people?: BirthProfile[];
+  loadingPeople: boolean;
+  canAddPeople: boolean;
+  canDeletePeople: boolean;
   minScheduleAt: string;
 }
 const ICON = { chat: MessageCircle, audio: Phone, video: Video };
 const LABEL = { chat: 'Chat', audio: 'Call', video: 'Video' };
 const DURATIONS = [5, 10, 15, 20, 30, 45, 60];
 
-export function BookingForm({ astrologer: a, walletMinor, canAddProfile, profiles, minScheduleAt }: Props) {
+export function BookingForm({ astrologer: a, walletMinor, userName, people, loadingPeople, canAddPeople, canDeletePeople, minScheduleAt }: Props) {
   const modes = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0);
   const key = useRef<string | null>(null);
-  const { formik, state } = useActionFormik<{ astrologerId: string; type: Mode; mode: 'instant' | 'scheduled'; scheduledAt: string; durationMinutes: number; birthProfileId: string; notes: string }, FormState>({
+  const [ticks, setTicks] = useState<Record<string, boolean>>({}); // changed on this page; the saved ones come with the people
+  const [editing, setEditing] = useState<string | null>(null);
+  const isTicked = (p: BirthProfile) => ticks[p._id] ?? p.shareInBookings ?? p.isDefault;
+  const { formik, state } = useActionFormik<{ astrologerId: string; type: Mode; mode: 'instant' | 'scheduled'; scheduledAt: string; durationMinutes: number; notes: string }, FormState>({
     initialValues: {
-      astrologerId: a.id, type: modes[0] ?? 'chat', mode: a.isOnline ? 'instant' : 'scheduled', scheduledAt: '', durationMinutes: 15,
-      birthProfileId: profiles.find((p) => p.isDefault)?.id ?? '', notes: '',
+      astrologerId: a.id, type: modes[0] ?? 'chat', mode: a.isOnline ? 'instant' : 'scheduled', scheduledAt: '', durationMinutes: 15, notes: '',
     },
     validationSchema: bookingSchema(minScheduleAt),
     action: bookConsultation,
-    prepare: (fd) => { key.current ??= crypto.randomUUID(); fd.set('idempotencyKey', key.current); }, // one key per booking attempt, reused on retry
+    prepare: (fd) => { key.current ??= crypto.randomUUID(); fd.set('idempotencyKey', key.current); people?.filter(isTicked).forEach((p) => fd.append('birthProfileIds', p._id)); }, // one key per booking attempt, reused on retry
   });
   const { type, mode: when, durationMinutes: duration } = formik.values;
   const { setFieldValue } = formik;
@@ -86,13 +94,9 @@ export function BookingForm({ astrologer: a, walletMinor, canAddProfile, profile
           {DURATIONS.map((d) => <option key={d} value={d}>{d} minutes</option>)}
         </SelectField>
 
-        {profiles.length > 0 ? (
-          <SelectField name="birthProfileId" id="birthProfileId" label="Birth profile to share">
-            <option value="">Don&apos;t share</option>
-            {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </SelectField>
-        ) : canAddProfile && (
-          <p className="text-xs text-ink-600"><Link href="/account/profiles/new" className="font-semibold text-ink-900 underline">Add a birth profile</Link> so the astrologer can read your chart.</p>
+        {loadingPeople ? <Skeleton className="h-24" /> : people && (
+          <ShareDetails people={people} isTicked={isTicked} editing={editing} onEdit={setEditing} userName={userName} canWrite={canAddPeople} canDelete={canDeletePeople}
+            onTick={(p, on) => { setTicks((t) => ({ ...t, [p._id]: on })); if (canAddPeople) void tickPerson(p._id, on); }} />
         )}
 
         <TextareaField name="notes" id="notes" label="Your question (optional)" rows={3} maxLength={1000} placeholder="e.g. Career change next year?" />
@@ -108,8 +112,9 @@ export function BookingForm({ astrologer: a, walletMinor, canAddProfile, profile
             Recharge {formatMoney(missing)} more
           </Link>
         ) : (
-          <Button type="submit" disabled={formik.isSubmitting} className="w-full">{formik.isSubmitting ? 'Booking…' : `Pay ${formatMoney(total)} and book`}</Button>
+          <Button type="submit" disabled={formik.isSubmitting || loadingPeople || !!editing} className="w-full">{formik.isSubmitting ? 'Booking…' : `Pay ${formatMoney(total)} and book`}</Button>
         )}
+        {editing && !short && <p className="text-center text-xs font-medium text-ink-900">Save or cancel the customer details above first.</p>}
         <p className="text-center text-xs text-ink-600">Cancel before it starts for a full refund to your wallet.</p>
       </Form>
     </FormikProvider>

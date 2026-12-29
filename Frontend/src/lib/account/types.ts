@@ -14,13 +14,13 @@ export interface SessionState {
 }
 export interface SessionDetails extends SessionState {
   otherName: string; otherPhotoUrl?: string; notes?: string; callsReady: boolean;
-  birthProfile?: Pick<BirthProfile, 'profileName' | 'birthDetails' | 'birthPlace'> | null;
+  birthProfiles: Pick<BirthProfile, '_id' | 'profileName' | 'relationship' | 'birthDetails' | 'birthPlace'>[];
 }
 export interface ChatMessage { _id: string; senderRole: SessionRole; body: string; createdAt: string }
 export interface BirthProfile {
-  _id: string; profileName: string; relationship: string; isDefault: boolean;
-  birthDetails: { dateOfBirth: string; localTime?: string; timeZone: string; timeAccuracy: string; gender: string };
-  birthPlace: { countryCode: string; state?: string; city: string; latitude: number; longitude: number };
+  _id: string; profileName: string; relationship: string; isDefault: boolean; shareInBookings?: boolean;
+  birthDetails: { dateOfBirth: string; localTime?: string; timeZone?: string; timeAccuracy: string; gender: string };
+  birthPlace: { countryCode?: string; state?: string; city: string; latitude?: number; longitude?: number };
   preferences?: { astrologySystem?: string; chartStyle?: string; language?: string };
 }
 export interface Ticket {

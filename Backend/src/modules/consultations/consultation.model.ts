@@ -8,7 +8,8 @@ const consultationSchema = new Schema(
     code: { type: String, required: true },
     customerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     astrologerId: { type: Schema.Types.ObjectId, ref: 'Astrologer', required: true },
-    birthProfileId: { type: Schema.Types.ObjectId, ref: 'BirthProfile' },
+    birthProfileIds: [{ type: Schema.Types.ObjectId, ref: 'BirthProfile' }], // the people whose details the customer shares
+    birthProfileId: { type: Schema.Types.ObjectId, ref: 'BirthProfile' }, // bookings from before several could be shared
     type: { type: String, enum: ['chat', 'audio', 'video'], required: true },
     mode: { type: String, enum: ['instant', 'scheduled'], default: 'instant' },
     scheduledAt: Date,
