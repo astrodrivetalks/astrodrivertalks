@@ -35,7 +35,7 @@ function parseField(f: Field, fd: FormData): unknown {
 
 function toBody(fields: Field[], fd: FormData, isEdit: boolean, body: Record<string, unknown> = {}) {
   for (const f of fields) {
-    if ((isEdit && f.createOnly) || !isShown(f, (k) => fd.get(k))) continue;
+    if (f.auto || (isEdit && f.createOnly) || !isShown(f, (k) => fd.get(k))) continue;
     const v = isEdit && f.clearable && fd.get(f.name) === '' ? null : parseField(f, fd);
     if (v !== undefined && !(typeof v === 'number' && Number.isNaN(v))) setPath(body, f.name, v);
   }

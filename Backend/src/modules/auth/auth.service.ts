@@ -1,5 +1,6 @@
 import argon2 from 'argon2';
 import type { Types } from 'mongoose';
+import { AstrologerModel } from '../catalog/catalog.models.js';
 import { UserModel } from '../users/user.model.js';
 import { nextCode } from '../users/counter.model.js';
 import { RoleModel } from '../roles/role.model.js';
@@ -118,11 +119,24 @@ export async function refresh(tenantId: Types.ObjectId, refreshToken: string, me
   return issueTokens(user, { ...meta, platform: session.platform ?? meta.platform }, { mfa: !!session.mfaAt });
 }
 
+/**
+ * An astrologer is online from sign-in to sign-out, and can switch it off in between for a break. Renewing a session
+ * doesn't call this, so it never ends a break. Only an approved profile can be online.
+ */
+export async function setOnline(tenantId: Types.ObjectId, userId: Types.ObjectId | string, isOnline: boolean) {
+  await AstrologerModel.updateMany({ tenantId, userId, ...(isOnline ? { status: 'approved' } : {}) }, { $set: { isOnline } });
+}
+
+async function endSession(tenantId: Types.ObjectId, which: { _id: string } | { refreshTokenHash: string }) {
+  const session = await SessionModel.findOneAndUpdate({ ...which, tenantId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  if (session) await setOnline(tenantId, session.userId, false);
+}
+
 export async function logout(tenantId: Types.ObjectId, sessionId: string) {
-  await SessionModel.updateOne({ _id: sessionId, tenantId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  await endSession(tenantId, { _id: sessionId });
 }
 
 /** Logout when only the refresh token is known (e.g. the access cookie already expired). */
 export async function logoutByRefreshToken(tenantId: Types.ObjectId, refreshToken: string) {
-  await SessionModel.updateOne({ tenantId, refreshTokenHash: hashToken(refreshToken), revokedAt: null }, { $set: { revokedAt: new Date() } });
+  await endSession(tenantId, { refreshTokenHash: hashToken(refreshToken) });
 }

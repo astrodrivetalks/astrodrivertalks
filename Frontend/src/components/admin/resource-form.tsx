@@ -11,7 +11,7 @@ import { useSession } from '@/components/session/session-provider';
 import { PhotoPicker } from '@/components/photo-editor';
 import { AccountRoleField } from '@/components/admin/account-role-field';
 import { useFieldError } from '@/components/ui/formik-fields';
-import { Button, cx } from '@/components/ui';
+import { Badge, Button, cx } from '@/components/ui';
 import { humanize } from '@/lib/format';
 
 type Option = { value: string; label: string; code?: string; app?: string };
@@ -123,10 +123,9 @@ export function ResourceForm({
   const [photo, setPhoto] = useState<File>();
   const hasPhoto = (v: Record<string, unknown>) => !isEdit && !!photoFor && (photoFor === true || photoFor.includes(String(v.userType)));
   const isSuper = useSession().user?.userType === 'super_admin';
-  const visible = useMemo(() => fields.filter((f) => (!f.superAdminOnly || isSuper) && !(isEdit && f.createOnly) && !(readOnly && f.type === 'password')), [fields, isEdit, readOnly, isSuper]);
+  const visible = useMemo(() => fields.filter((f) => (!f.superAdminOnly || isSuper) && !(isEdit ? f.createOnly : f.auto) && !(readOnly && f.type === 'password')), [fields, isEdit, readOnly, isSuper]);
   const initialValues = useMemo(() => visible.reduce<Record<string, unknown>>((acc, f) => setIn(acc, f.name, toInputValue(f, get(values, f.name))), {}), [visible, values]);
-  const showing = useCallback((v: unknown) => visible.filter((f) => isShown(f, (k) => get(v, k)) && !(isEdit && !isSuper && isPrivate(f, v)))
-    .map((f) => (f.optionalWhen && get(v, f.optionalWhen.field) === f.optionalWhen.equals ? { ...f, required: false } : f)), [visible, isEdit, isSuper]);
+  const showing = useCallback((v: unknown) => visible.filter((f) => isShown(f, (k) => get(v, k)) && !(isEdit && !isSuper && isPrivate(f, v))), [visible, isEdit, isSuper]);
   const validationSchema = useMemo(() => yup.lazy((v) => buildSchema(showing(v), isEdit)), [showing, isEdit]);
   const { formik, state } = useActionFormik<Record<string, unknown>, FormState>({
     initialValues, validationSchema, action,
@@ -189,6 +188,14 @@ function AdminField({ f, isEdit, options, other, serverError, onPick }: { f: Fie
   const id = `f-${f.name.replace(/\./g, '-')}`;
   const a11y = { 'aria-invalid': !!err, 'aria-describedby': f.help || err ? `${id}-hint` : undefined };
 
+  if (f.auto) {
+    return (
+      <div className="rounded-xl border border-line bg-fundo/60 px-4 py-3">
+        <p className="flex items-center justify-between gap-3 text-sm font-medium text-ink-900">{f.label} <Badge tone={field.value ? 'success' : 'neutral'}>{field.value ? 'Yes' : 'No'}</Badge></p>
+        {f.help && <p className="mt-1.5 text-xs text-ink-600">{f.help}</p>}
+      </div>
+    );
+  }
   if (f.type === 'boolean') {
     return (
       <label className="flex items-center gap-3 rounded-xl border border-line bg-fundo/60 px-4 py-3 text-sm font-medium text-ink-900">

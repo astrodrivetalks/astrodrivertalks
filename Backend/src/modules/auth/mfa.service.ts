@@ -2,7 +2,7 @@ import type { Types } from 'mongoose';
 import { AppError } from '../../shared/errors/AppError.js';
 import { hasAdminAccess } from '../../shared/middleware/requireAdmin.js';
 import { UserModel } from '../users/user.model.js';
-import { issueTokens, resolveRoles, type ClientMeta } from './auth.service.js';
+import { issueTokens, resolveRoles, setOnline, type ClientMeta } from './auth.service.js';
 import { MfaChallengeModel } from './mfa.model.js';
 import { SessionModel } from './session.model.js';
 import { generateRefreshToken, hashToken } from './token.service.js';
@@ -27,7 +27,11 @@ export type MfaStep = { status: 'verify' | 'setup'; challengeToken: string; secr
  */
 export async function completeSignIn(user: SignInUser, meta: ClientMeta, extra: { isNew?: boolean } = {}) {
   const { permissions } = await resolveRoles(user);
-  if (!hasAdminAccess({ userType: user.userType, permissions })) return { user: user.toJSON(), tokens: await issueTokens(user, meta), ...extra };
+  if (!hasAdminAccess({ userType: user.userType, permissions })) {
+    const tokens = await issueTokens(user, meta);
+    await setOnline(user.tenantId, user._id, true);
+    return { user: user.toJSON(), tokens, ...extra };
+  }
 
   const challengeToken = generateRefreshToken();
   const secret = user.mfaEnabledAt ? undefined : newSecret();
@@ -90,7 +94,9 @@ export async function verifyMfa(tenantId: Types.ObjectId, challengeToken: string
   }
   const consumed = await MfaChallengeModel.updateOne({ _id: challenge._id, consumedAt: null }, { $set: { consumedAt: new Date() } });
   if (consumed.modifiedCount !== 1) throw expired;
-  return { user: user.toJSON(), tokens: await issueTokens(user, meta, { mfa: true }), ...(recoveryCodes ? { recoveryCodes } : {}) };
+  const tokens = await issueTokens(user, meta, { mfa: true });
+  await setOnline(tenantId, user._id, true);
+  return { user: user.toJSON(), tokens, ...(recoveryCodes ? { recoveryCodes } : {}) };
 }
 
 /** For a lost phone: removes the authenticator and signs the user out everywhere. They set it up again at next sign-in. */
@@ -102,6 +108,7 @@ export async function resetMfa(tenantId: Types.ObjectId, userId: string) {
   ).lean();
   if (!user) throw AppError.notFound('User not found');
   await Promise.all([
+    setOnline(tenantId, userId, false),
     SessionModel.updateMany({ tenantId, userId, revokedAt: null }, { $set: { revokedAt: new Date() } }),
     MfaChallengeModel.updateMany({ tenantId, userId, consumedAt: null }, { $set: { consumedAt: new Date() } }),
   ]);

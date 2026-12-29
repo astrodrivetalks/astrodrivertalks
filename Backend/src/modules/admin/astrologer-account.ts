@@ -11,7 +11,7 @@ import { withTransaction } from '../commerce/wallet.service.js';
 import { nextCode } from '../users/counter.model.js';
 import { CONTACT_FIELDS, hideAstrologerContact } from '../users/contact-privacy.js';
 import { assertTypeVisible } from '../users/user.access.js';
-import { beforeCreateUser, beforeUpdateUser } from '../users/user.admin.js';
+import { beforeCreateNewUser, beforeCreateUser, beforeUpdateUser } from '../users/user.admin.js';
 import { UserModel } from '../users/user.model.js';
 import { resources } from './resources.js';
 
@@ -79,7 +79,7 @@ export async function createAstrologerAccount(req: Request) {
   const tenantId = req.tenant!.id;
   const { account, profile } = parse(req, accountSchema, profileSchema);
   await assertFree(tenantId, account, profile);
-  const userData = await beforeCreateUser(account, req);
+  const userData = await beforeCreateNewUser(account, req);
   const code = await nextCode(tenantId, 'astrologers', 'AST');
   const user = await withTransaction(async (session) => {
     const u = await new UserModel({ ...userData, tenantId }).save({ session });

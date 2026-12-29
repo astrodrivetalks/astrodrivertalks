@@ -10,9 +10,8 @@ export interface Field {
   required?: boolean;
   help?: string;
   placeholder?: string;
-  /** Not required while `field` has the value `equals`. */
-  optionalWhen?: { field: string; equals: string };
   createOnly?: boolean;
+  auto?: boolean; // set by the system: shown on existing records, never saved from the form
   hidden?: boolean; // not on screen, but its value is still saved
   rolesField?: string; // account type: the refs field with its roles, shown together with this one
   superAdminOnly?: boolean; // the API also hides the value from everyone else
@@ -120,7 +119,7 @@ export const RESOURCES: ResourceConfig[] = [
       { name: 'rates.video', label: 'Video rate / min (₹)', type: 'money' },
       { name: 'commissionPercent', label: 'Platform commission (%)', type: 'number' },
       { name: 'availability', label: 'Consultation modes', type: 'flags', options: ['chat', 'audio', 'video'], optionLabels: { audio: 'Call' }, wide: true, help: 'Choose one or more. A mode also needs a rate before customers can book it.' },
-      { name: 'isOnline', label: 'Online now', type: 'boolean' },
+      { name: 'isOnline', label: 'Online now', type: 'boolean', auto: true, help: 'Set automatically: online after the astrologer logs in, offline after they log out. They can also go offline themselves for a break.' },
       { name: 'featured', label: 'Featured on home page', type: 'boolean' },
       { name: 'status', label: 'Profile status', type: 'select', options: ['pending', 'approved', 'rejected', 'suspended'] },
       { name: 'kycStatus', label: 'KYC status', type: 'select', options: ['not_submitted', 'submitted', 'verified', 'rejected', 'expired'] },

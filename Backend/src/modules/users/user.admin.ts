@@ -62,6 +62,13 @@ async function withOneRole(data: Data, req: Request, prev?: { userType: string; 
 const withHash = async ({ password, ...rest }: Data) =>
   (password ? { ...rest, passwordHash: await argon2.hash(password, { type: argon2.argon2id }) } : rest) as Record<string, unknown>;
 
+/** The New user form: an email and a mobile are both needed. An astrologer listed earlier can still get an account with one. */
+export async function beforeCreateNewUser(input: Data, req: Request) {
+  const missing = { ...(input.email ? {} : { email: ['Email is required'] }), ...(input.mobile ? {} : { mobile: ['Mobile is required'] }) };
+  if (Object.keys(missing).length) throw AppError.badRequest('Validation failed', missing);
+  return beforeCreateUser(input, req);
+}
+
 export async function beforeCreateUser(input: Data, req: Request) {
   const data = await withOneRole(input, req);
   if (data.userType === 'super_admin' && !isSuper(req)) throw AppError.forbidden('Only a Super Admin can create Super Admins');
