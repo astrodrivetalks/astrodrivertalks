@@ -12,7 +12,7 @@ import { Avatar, ButtonLink, Card, EmptyState, Skeleton, StatusBadge } from '@/c
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useSession } from '@/components/session/session-provider';
 import { can } from '@/lib/permissions';
-import { CancelButton, ReviewForm } from './actions-ui';
+import { CancelButton, RefundLines, ReviewForm } from './actions-ui';
 
 const ICON = { chat: MessageCircle, audio: Phone, video: Video };
 const OPEN_LABEL = { chat: 'Open chat', audio: 'Join call', video: 'Join video call' };
@@ -67,6 +67,7 @@ function Body({ d, page, asAstrologer }: { d: Paged<MyConsultation>; page: numbe
                       : <ButtonLink href={`/account/consultations/${c._id}`} size="sm" variant="outline">View session</ButtonLink>}
                     {canWrite && !asAstrologer && ['requested', 'confirmed'].includes(c.status) && <CancelButton id={c._id} />}
                   </div>
+                  {!asAstrologer && c.status === 'cancelled' && c.refund && <div className="mt-4"><RefundLines r={c.refund} done /></div>}
                   {canWrite && !asAstrologer && c.status === 'completed' && !c.reviewed && <div className="mt-4"><ReviewForm id={c._id} /></div>}
                 </Card>
               </li>

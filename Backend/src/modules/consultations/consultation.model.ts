@@ -29,6 +29,9 @@ const consultationSchema = new Schema(
     transactionId: { type: Schema.Types.ObjectId, ref: 'Transaction' },
     notes: String,
     cancellationReason: String,
+    // See cancellation.ts: the terms when it was booked, and what was paid back.
+    cancellationTerms: { type: new Schema({ feeType: String, feeValue: Number, freeMinutes: Number, taxType: String, taxPercent: Number }, { _id: false }) },
+    refund: { type: new Schema({ paidMinor: Number, feeMinor: Number, taxMinor: Number, refundMinor: Number, taxType: String, taxPercent: Number }, { _id: false }) },
   },
   { timestamps: true, collection: 'consultations' },
 );

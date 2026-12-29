@@ -178,12 +178,12 @@ export const RESOURCES: ResourceConfig[] = [
       { key: 'provider', label: 'Provider' }, { key: 'netMinor', label: 'Amount', type: 'money', align: 'right' }, { key: 'status', label: 'Status', type: 'status' }, { key: 'createdAt', label: 'Date', type: 'datetime' },
     ],
     filters: [
-      { key: 'status', label: 'Status', options: ['created', 'pending', 'successful', 'failed', 'cancelled', 'refund_pending', 'refunded', 'disputed', 'reconciliation_required'] },
+      { key: 'status', label: 'Status', options: ['created', 'pending', 'successful', 'failed', 'cancelled', 'refund_pending', 'refunded', 'partially_refunded', 'disputed', 'reconciliation_required'] },
       { key: 'type', label: 'Type', options: ['wallet_recharge', 'consultation_payment', 'subscription_payment', 'refund', 'payout', 'adjustment'] },
       { key: 'provider', label: 'Provider', options: ['wallet', 'demo', 'razorpay', 'stripe'] },
     ],
     fields: [
-      { name: 'status', label: 'Status', type: 'select', options: ['created', 'pending', 'successful', 'failed', 'cancelled', 'refund_pending', 'refunded', 'disputed', 'reconciliation_required'], help: 'Prefer refunds over manual status changes.' },
+      { name: 'status', label: 'Status', type: 'select', options: ['created', 'pending', 'successful', 'failed', 'cancelled', 'refund_pending', 'refunded', 'partially_refunded', 'disputed', 'reconciliation_required'], help: 'Prefer refunds over manual status changes.' },
       { name: 'failureReason', label: 'Failure / review note', type: 'text', wide: true },
     ],
   },
@@ -319,15 +319,15 @@ export const RESOURCES: ResourceConfig[] = [
   },
   {
     slug: 'cancellation-policies', api: 'cancellation-policies', label: 'Cancellation policies', singular: 'Cancellation policy', group: 'Growth', icon: 'CalendarX',
-    description: 'Fees, free-cancellation windows and no-show remedies.', titleKey: 'name',
+    description: 'What is kept when a customer cancels. A new booking gets the active policy of that day; earlier bookings keep theirs. The active tax rule is added to the fee.', titleKey: 'name',
     columns: [
       { key: 'name', label: 'Policy', type: 'strong' }, { key: 'appliesTo', label: 'Applies to', type: 'tags' }, { key: 'freeCancellationMinutes', label: 'Free window (min)', type: 'number' },
       { key: 'feeType', label: 'Fee', type: 'status' }, { key: 'astrologerNoShowRemedy', label: 'No-show remedy', type: 'status' }, { key: 'status', label: 'Status', type: 'status' },
     ],
     fields: [
       { name: 'name', label: 'Name', type: 'text', required: true, wide: true }, { name: 'description', label: 'Description', type: 'textarea', wide: true },
-      { name: 'appliesTo', label: 'Applies to', type: 'tags', placeholder: 'chat, audio, video, scheduled' }, { name: 'freeCancellationMinutes', label: 'Free cancellation (minutes before)', type: 'number' },
-      { name: 'feeType', label: 'Fee type', type: 'select', options: ['none', 'percent', 'fixed'] }, { name: 'feeValue', label: 'Fee value', type: 'number' },
+      { name: 'appliesTo', label: 'Applies to', type: 'tags', placeholder: 'chat, audio, video, scheduled' }, { name: 'freeCancellationMinutes', label: 'Free cancellation (minutes before)', type: 'number', help: 'Scheduled sessions: free until this long before the start. 0 = until the start. Sessions started at once have no free time.' },
+      { name: 'feeType', label: 'Fee type', type: 'select', options: ['none', 'percent', 'fixed'] }, { name: 'feeValue', label: 'Fee value', type: 'number', help: 'Percent of the amount paid, or rupees for a fixed fee.' },
       { name: 'astrologerNoShowRemedy', label: 'Astrologer no-show', type: 'select', options: ['full_refund', 'wallet_credit', 'reschedule'] },
       { name: 'refundDestination', label: 'Refund to', type: 'select', options: ['wallet', 'original_method'] }, { name: 'effectiveFrom', label: 'Effective from', type: 'date' },
       { name: 'status', label: 'Status', type: 'select', options: ['draft', 'active', 'retired'] },

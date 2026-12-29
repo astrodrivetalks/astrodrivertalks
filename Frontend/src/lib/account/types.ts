@@ -3,10 +3,13 @@ export interface PaymentOption { provider: 'razorpay' | 'stripe'; test: boolean 
 export interface LedgerEntry { _id: string; direction: 'credit' | 'debit'; category: string; balanceType: 'cash' | 'bonus'; amountMinor: number; balanceAfterMinor: number; description?: string; createdAt: string }
 export interface MyConsultation {
   _id: string; code: string; type: 'chat' | 'audio' | 'video'; mode: 'instant' | 'scheduled'; scheduledAt?: string; durationMinutes: number;
-  ratePerMinuteMinor: number; peopleCount?: number; amountMinor: number; status: string; paymentStatus: string; notes?: string; createdAt: string; reviewed?: boolean;
+  ratePerMinuteMinor: number; peopleCount?: number; amountMinor: number; status: string; paymentStatus: string; notes?: string; createdAt: string; reviewed?: boolean; refund?: CancelRefund;
   astrologerId?: { _id: string; displayName: string; slug: string; photoUrl?: string } | null;
   customerId?: { _id: string; name: string; photoUrl?: string } | null;
 }
+/** What was, or would be, paid back for a cancelled booking: paid − charge − tax on the charge. */
+export interface CancelRefund { paidMinor: number; feeMinor: number; taxMinor: number; refundMinor: number; taxType?: string; taxPercent: number }
+export interface CancellationTerms { feeType: 'none' | 'percent' | 'fixed'; feeValue: number; freeMinutes: number; taxType?: string; taxPercent: number; noShowMinutes: number }
 export type SessionRole = 'customer' | 'astrologer';
 /** A live session as the API reports it. remainingMs is missing until both people have joined. */
 export interface SessionState {

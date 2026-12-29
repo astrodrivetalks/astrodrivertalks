@@ -82,12 +82,15 @@ export async function payBooking(booking: Booking, method: PayMethod, idempotenc
   } catch (e) { return { error: fail(e).error }; }
 }
 
-export async function cancelConsultation(id: string, _p: FormState, fd: FormData): Promise<FormState> {
+export async function cancelConsultation(id: string, expectedRefundMinor: number | undefined, _p: FormState, fd: FormData): Promise<FormState> {
   try {
-    await apiFetch(`/me/consultations/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: str(fd, 'reason') || undefined }) });
-  } catch (e) { return fail(e); }
+    await apiFetch(`/me/consultations/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: str(fd, 'reason') || undefined, expectedRefundMinor }) });
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'REFUND_CHANGED') invalidate(); // shows the new amount
+    return fail(e);
+  }
   invalidate();
-  return { ok: 'Cancelled. The amount is back in your wallet.' };
+  return { ok: 'Cancelled.' };
 }
 
 export async function reviewConsultation(id: string, _p: FormState, fd: FormData): Promise<FormState> {

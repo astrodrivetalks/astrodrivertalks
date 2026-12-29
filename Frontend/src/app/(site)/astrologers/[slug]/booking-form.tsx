@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { FormikProvider, Form } from 'formik';
 import { MessageCircle, Phone, Video } from 'lucide-react';
@@ -11,7 +12,8 @@ import { FieldError, SelectField, TextareaField, TextField } from '@/components/
 import { useActionFormik } from '@/lib/forms/formik';
 import { bookingSchema } from '@/lib/forms/schemas';
 import { formatMoney, priceText } from '@/lib/format';
-import type { BirthProfile } from '@/lib/account/types';
+import type { BirthProfile, CancellationTerms } from '@/lib/account/types';
+import { useApi } from '@/lib/api/use-api';
 import { go } from '@/lib/nav';
 import { ShareDetails } from './share-details';
 
@@ -31,6 +33,16 @@ interface Props {
 const ICON = { chat: MessageCircle, audio: Phone, video: Video };
 const LABEL = { chat: 'Chat', audio: 'Call', video: 'Video' };
 const DURATIONS = [5, 10, 15, 20, 30, 45, 60];
+
+/** 60 → 1 hour, 90 → 90 minutes */
+const span = (min: number) => (min % 1440 === 0 && min ? `${min / 1440} ${min === 1440 ? 'day' : 'days'}` : min % 60 === 0 && min ? `${min / 60} ${min === 60 ? 'hour' : 'hours'}` : `${min} minutes`);
+function termsText(t: CancellationTerms, scheduled: boolean) {
+  if (t.feeType === 'none') return 'Cancel before it starts for a full refund to your wallet.';
+  const fee = `${t.feeType === 'percent' ? `${t.feeValue}%` : formatMoney(t.feeValue * 100)}${t.taxPercent ? ` + ${t.taxPercent}% ${t.taxType ?? 'tax'} on it` : ''}`;
+  const noShow = `Full refund if the astrologer doesn’t come within ${t.noShowMinutes} minutes.`;
+  if (!scheduled) return `Cancellation charge before it starts: ${fee}. ${noShow}`;
+  return `Free cancellation until ${t.freeMinutes ? `${span(t.freeMinutes)} before the start` : 'the start time'}. After that the charge is ${fee}. ${noShow}`;
+}
 
 export function BookingForm({ astrologer: a, walletMinor, userName, people, loadingPeople, canAddPeople, canDeletePeople, minScheduleAt }: Props) {
   const modes = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0);
@@ -54,6 +66,7 @@ export function BookingForm({ astrologer: a, walletMinor, userName, people, load
     prepare: (fd) => { people?.filter(isTicked).forEach((p) => fd.append('birthProfileIds', p._id)); },
   });
   const { type, mode: when, durationMinutes: duration } = formik.values;
+  const terms = useApi<CancellationTerms>(`/me/cancellation-terms?type=${type}&mode=${when}`).data;
   const { setFieldValue } = formik;
   // The astrologer went offline while this form was open: "Start now" isn't possible any more.
   const mustSchedule = when === 'instant' && !a.isOnline;
@@ -118,7 +131,7 @@ export function BookingForm({ astrologer: a, walletMinor, userName, people, load
         <FormMessage error={state.error} />
         <Button type="submit" disabled={formik.isSubmitting || loadingPeople || !!editing} className="w-full">Pay {formatMoney(total)} and book</Button>
         {editing && <p className="text-center text-xs font-medium text-ink-900">Save or cancel the customer details above first.</p>}
-        <p className="text-center text-xs text-ink-600">Cancel before it starts for a full refund to your wallet.</p>
+        {terms && <p className="text-center text-xs text-ink-600">{termsText(terms, when === 'scheduled')} <Link href="/p/refund-policy" className="underline">Refund policy</Link></p>}
       </Form>
       {/* Outside the form, so its Enter key and radio buttons don't submit it. */}
       <PayDialog dialog={dialog} title={`${LABEL[(booking?.type as Mode | undefined) ?? type]} with ${a.name}`} sub={priceText(a.rates[(booking?.type as Mode | undefined) ?? type], booking?.durationMinutes ?? duration, paying)}

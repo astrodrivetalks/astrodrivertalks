@@ -15,6 +15,7 @@ import { getOrCreateWallet } from '../commerce/wallet.service.js';
 import { PromoCodeModel } from '../growth/growth.models.js';
 import { ConsultationModel } from '../consultations/consultation.model.js';
 import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
+import { currentTerms, NO_SHOW_MINUTES } from '../consultations/cancellation.js';
 import * as purchases from '../consultations/purchase.service.js';
 import * as consultations from '../consultations/consultation.service.js';
 import { astrologerIdsOf, completeOverdue } from '../consultations/session.service.js';
@@ -162,10 +163,18 @@ customerRouter.post('/consultations', can('APP_CONSULTATIONS.WRITE'), asyncHandl
   res.status(201).json({ success: true, data: c });
 }));
 
+/** The terms a booking made now would have. */
+customerRouter.get('/cancellation-terms', can('APP_CONSULTATIONS.READ'), asyncHandler(async (req, res) => {
+  const { type, mode } = booking.pick({ type: true, mode: true }).parse(req.query);
+  res.json({ success: true, data: { ...(await currentTerms(req.tenant!.id, type, mode)), noShowMinutes: NO_SHOW_MINUTES } });
+}));
+customerRouter.get('/consultations/:id/cancel-quote', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await consultations.cancelQuote(ctx(req), objectId.parse(req.params.id)) });
+}));
 customerRouter.post('/consultations/:id/cancel', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
-  const b = z.object({ reason: z.string().max(300).optional() }).parse(req.body ?? {});
+  const b = z.object({ reason: z.string().max(300).optional(), expectedRefundMinor: z.number().int().min(0).optional() }).parse(req.body ?? {});
   const before = await ConsultationModel.findOne({ _id: req.params.id, tenantId: req.tenant!.id, customerId: req.auth!.userId }).lean();
-  const after = await consultations.cancel(ctx(req), String(req.params.id), b.reason);
+  const after = await consultations.cancel(ctx(req), String(req.params.id), b.reason, b.expectedRefundMinor);
   auditChange(req, { before, after });
   res.json({ success: true, data: after });
 }));

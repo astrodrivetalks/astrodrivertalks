@@ -1,4 +1,5 @@
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
+import { currentTerms, refundNow, type CancellationTerms, type Refund } from './cancellation.js';
 import { ConsultationModel } from './consultation.model.js';
 import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
 import { TransactionModel, WalletLedgerModel } from '../commerce/commerce.models.js';
@@ -46,6 +47,7 @@ export async function book(ctx: Ctx, input: BookingInput) {
   const existing = await TransactionModel.findOne({ tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey });
   if (existing) return ConsultationModel.findById(existing.consultationId).lean();
   const { astrologer, rateMinor: rate, peopleCount, amountMinor, birthProfileIds } = await quote(ctx, input);
+  const cancellationTerms = await currentTerms(ctx.tenantId, input.type, input.mode);
 
   return withTransaction(async (session) => {
     const twin = await TransactionModel.findOne({ tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey }).session(session); // the same request, sent twice at once
@@ -55,7 +57,7 @@ export async function book(ctx: Ctx, input: BookingInput) {
       tenantId: ctx.tenantId, code, customerId: ctx.userId, astrologerId: astrologer._id,
       birthProfileIds, type: input.type, mode: input.mode, scheduledAt: input.scheduledAt,
       durationMinutes: input.durationMinutes, ratePerMinuteMinor: rate, peopleCount, amountMinor, currency: astrologer.currency,
-      status: 'confirmed', paymentStatus: 'paid', notes: input.notes,
+      status: 'confirmed', paymentStatus: 'paid', notes: input.notes, cancellationTerms,
     }], { session });
 
     await debit({
@@ -77,30 +79,55 @@ export async function book(ctx: Ctx, input: BookingInput) {
   });
 }
 
-/** Customer cancellation before the session starts: full refund to wallet (default policy). */
-export async function cancel(ctx: Ctx, id: string, reason?: string) {
+type Cancellable = { _id: Types.ObjectId; status: string; paymentStatus: string; createdAt: Date; scheduledAt?: Date | null; astrologerSeenAt?: Date | null; cancellationTerms?: unknown };
+function assertCancellable(c: Cancellable | null): asserts c is Cancellable {
+  if (!c) throw AppError.notFound('Consultation not found');
+  if (!['requested', 'confirmed'].includes(c.status)) throw AppError.badRequest('This consultation can no longer be cancelled');
+}
+
+/** What the customer paid for a booking, by the balance it came from, and what goes back when it is cancelled now. */
+async function settle(ctx: Ctx, c: Cancellable, session?: ClientSession) {
+  const debits = c.paymentStatus !== 'paid' ? [] : await WalletLedgerModel.find(
+    { tenantId: ctx.tenantId, userId: ctx.userId, direction: 'debit', referenceType: 'consultation', referenceId: String(c._id) }, { amountMinor: 1, balanceType: 1 },
+  ).session(session ?? null).lean();
+  const sum = (type: string) => debits.filter((d) => d.balanceType === type).reduce((n, d) => n + d.amountMinor, 0);
+  const [bonus, cash] = [sum('bonus'), sum('cash')];
+  const refund = refundNow(c as Cancellable & { cancellationTerms?: CancellationTerms }, bonus + cash);
+  // Bonus stays bonus and cash stays cash. What is kept comes from the bonus first, as with every payment.
+  const keptFromBonus = Math.min(bonus, refund.paidMinor - refund.refundMinor);
+  const bonusBack = bonus - keptFromBonus;
+  return { refund, parts: [['bonus', bonusBack], ['cash', refund.refundMinor - bonusBack]] as const };
+}
+
+export async function cancelQuote(ctx: Ctx, id: string): Promise<Refund> {
+  const c = await ConsultationModel.findOne({ _id: id, tenantId: ctx.tenantId, customerId: ctx.userId }).lean();
+  assertCancellable(c);
+  return (await settle(ctx, c)).refund;
+}
+
+/** Customer cancellation before the session starts. The refund goes to the wallet, less the charge the booking's terms allow. */
+export async function cancel(ctx: Ctx, id: string, reason?: string, expectedRefundMinor?: number) {
   return withTransaction(async (session) => {
     const c = await ConsultationModel.findOne({ _id: id, tenantId: ctx.tenantId, customerId: ctx.userId }).session(session);
-    if (!c) throw AppError.notFound('Consultation not found');
-    if (!['requested', 'confirmed'].includes(c.status)) throw AppError.badRequest('This consultation can no longer be cancelled');
+    assertCancellable(c);
+    const { refund, parts } = await settle(ctx, c, session);
+    // The free time can run out while the customer is reading.
+    if (expectedRefundMinor !== undefined && refund.refundMinor < expectedRefundMinor) throw new AppError(409, 'REFUND_CHANGED', 'The refund has changed. Check the new amount and confirm again.');
 
+    const kept = refund.paidMinor - refund.refundMinor;
     c.status = 'cancelled';
     c.cancellationReason = reason ?? 'Cancelled by customer';
     if (c.paymentStatus === 'paid') {
-      // Refund each part to the balance it came from (bonus stays bonus, cash stays cash).
-      const debits = await WalletLedgerModel.find(
-        { tenantId: ctx.tenantId, userId: ctx.userId, direction: 'debit', referenceType: 'consultation', referenceId: String(c._id) },
-        { amountMinor: 1, balanceType: 1 },
-      ).session(session).lean();
-      for (const d of debits) {
-        await credit({
-          tenantId: ctx.tenantId, userId: ctx.userId, amountMinor: d.amountMinor, category: 'refund', balanceType: d.balanceType, session,
-          reference: { type: 'consultation', id: String(c._id) }, description: `Refund for cancelled consultation ${c.code}`,
+      for (const [balanceType, amountMinor] of parts) {
+        if (amountMinor > 0) await credit({
+          tenantId: ctx.tenantId, userId: ctx.userId, amountMinor, category: 'refund', balanceType, session,
+          reference: { type: 'consultation', id: String(c._id) }, description: `Refund for cancelled consultation ${c.code}${kept ? ' (less cancellation charge)' : ''}`,
           idempotencyKey: `cancel:${c._id}`,
         });
       }
-      c.paymentStatus = 'refunded';
-      await TransactionModel.updateOne({ _id: c.transactionId }, { $set: { status: 'refunded' } }, { session });
+      c.refund = refund;
+      c.paymentStatus = kept ? 'partially_refunded' : 'refunded';
+      await TransactionModel.updateOne({ _id: c.transactionId }, { $set: { status: c.paymentStatus } }, { session });
     }
     await c.save({ session });
     return c.toObject();

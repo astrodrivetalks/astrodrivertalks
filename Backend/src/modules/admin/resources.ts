@@ -37,6 +37,11 @@ const checkPercent = (d: Record<string, unknown>) => {
   if (d.discountType === 'percent' && Number(d.value) > 100) throw AppError.badRequest('Validation failed', { value: ['Percent must be 0–100'] });
   return d;
 };
+const checkFee = (d: Record<string, unknown>) => {
+  if (Number(d.feeValue) < 0) throw AppError.badRequest('Validation failed', { feeValue: ['Must be 0 or more'] });
+  if (d.feeType === 'percent' && Number(d.feeValue) > 100) throw AppError.badRequest('Validation failed', { feeValue: ['Percent must be 0–100'] });
+  return d;
+};
 const PUBLISH = z.enum(['draft', 'in_review', 'published', 'archived']);
 
 export const resources: CrudResource[] = [
@@ -255,6 +260,7 @@ export const resources: CrudResource[] = [
   },
   {
     name: 'cancellation-policies', model: CancellationPolicyModel, scope: 'tenant', searchFields: ['name'], filterFields: ['status'],
+    beforeCreate: checkFee, beforeUpdate: checkFee,
     create: z.object({
       name: s.min(2), description: opt(s), appliesTo: opt(tags), freeCancellationMinutes: opt(z.number().int().min(0)),
       feeType: opt(z.enum(['none', 'percent', 'fixed'])), feeValue: opt(z.number().min(0)),
