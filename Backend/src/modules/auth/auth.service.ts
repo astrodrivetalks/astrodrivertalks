@@ -115,7 +115,7 @@ export async function refresh(tenantId: Types.ObjectId, refreshToken: string, me
   if (!user || user.status !== 'active') throw AppError.unauthorized('Account is not active');
   // Sessions from before MFA, or from before the account was given admin access, have to sign in again.
   const { permissions } = await resolveRoles(user);
-  if (!session.mfaAt && hasAdminAccess({ userType: user.userType, permissions })) throw AppError.unauthorized('Please sign in again with your authenticator code');
+  if (env.GAUTHENTICATOR && !session.mfaAt && hasAdminAccess({ userType: user.userType, permissions })) throw AppError.unauthorized('Please sign in again with your authenticator code');
   return issueTokens(user, { ...meta, platform: session.platform ?? meta.platform }, { mfa: !!session.mfaAt });
 }
 

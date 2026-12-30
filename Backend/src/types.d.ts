@@ -14,7 +14,7 @@ export interface AuthContext {
   roles: string[];
   permissions: string[];
   sessionId: string;
-  /** The session passed the authenticator step; admin access needs it. */
+  /** The session passed the authenticator step; admin access needs it when GAUTHENTICATOR=true. */
   mfa: boolean;
 }
 

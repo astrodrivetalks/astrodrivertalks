@@ -1,7 +1,7 @@
 /**
  * Creates or resets the platform Super Admin for the default tenant.
  * Usage: ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run db:create-admin
- * Add RESET_MFA=true if the authenticator app was lost: a new one is set up at the next sign-in.
+ * Add RESET_MFA=true if the authenticator app was lost: a new one is set up at the next sign-in (with GAUTHENTICATOR=true).
  */
 import argon2 from 'argon2';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';

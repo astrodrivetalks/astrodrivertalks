@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import type { Types } from 'mongoose';
 import { verifyAccessToken } from './token.service.js';
 import type { AuthContext } from '../../types.js';
+import { env } from '../../config/environment.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { hasAdminAccess } from '../../shared/middleware/requireAdmin.js';
 import { liveAccess } from './access.service.js';
@@ -16,7 +17,7 @@ export async function authorizeToken(tenantId: Types.ObjectId | undefined, token
   const access = await liveAccess(tenantId, auth.userId);
   if (!access) throw AppError.unauthorized('Account is not active');
   // Given admin access after signing in without the authenticator: the refresh asks for a new sign-in.
-  if (!auth.mfa && hasAdminAccess(access)) throw expired;
+  if (env.GAUTHENTICATOR && !auth.mfa && hasAdminAccess(access)) throw expired;
   return { ...auth, ...access };
 }
 

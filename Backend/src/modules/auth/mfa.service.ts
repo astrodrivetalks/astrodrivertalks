@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import { env } from '../../config/environment.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { hasAdminAccess } from '../../shared/middleware/requireAdmin.js';
 import { UserModel } from '../users/user.model.js';
@@ -23,11 +24,12 @@ export type MfaStep = { status: 'verify' | 'setup'; challengeToken: string; secr
 
 /**
  * Last step of every sign-in (password, email code, phone, Google). Accounts that can open the admin panel get a
- * challenge for their authenticator app instead of tokens; everyone else is signed in.
+ * challenge for their authenticator app instead of tokens; everyone else is signed in. With GAUTHENTICATOR=false
+ * nobody gets a challenge, even if they set up an authenticator before.
  */
 export async function completeSignIn(user: SignInUser, meta: ClientMeta, extra: { isNew?: boolean } = {}) {
   const { permissions } = await resolveRoles(user);
-  if (!hasAdminAccess({ userType: user.userType, permissions })) {
+  if (!env.GAUTHENTICATOR || !hasAdminAccess({ userType: user.userType, permissions })) {
     const tokens = await issueTokens(user, meta);
     await setOnline(user.tenantId, user._id, true);
     return { user: user.toJSON(), tokens, ...extra };

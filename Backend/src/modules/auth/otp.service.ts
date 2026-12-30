@@ -64,6 +64,7 @@ async function signInVerified(
     if (!who.google) throw AppError.forbidden('Please sign in with your password');
     // Google replaces the password, never the authenticator: that has to be set up with the password first,
     // otherwise the Google account alone would be enough to get in.
+    if (!env.GAUTHENTICATOR) throw new AppError(403, 'PASSWORD_REQUIRED', 'This is a staff account. Please sign in with your password.');
     if (!user.mfaEnabledAt) throw new AppError(403, 'PASSWORD_REQUIRED', 'This is a staff account. Sign in with your password once to set up Google Authenticator. After that you can use Google too.');
   }
   if (user.status !== 'active') throw AppError.forbidden('Account is not active');

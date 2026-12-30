@@ -35,6 +35,11 @@ const schema = z.object({
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().default('Astro Drive Talks <no-reply@astrodrivetalks.com>'),
   OTP_HASH_SECRET: z.string().min(32).optional(),
+  /**
+   * Google Authenticator step for every account with admin access (Super Admin, tenant admin, staff).
+   * false (default, also when missing or blank): the password is enough. true: they need a code too, and sessions started without one must sign in again.
+   */
+  GAUTHENTICATOR: z.string().default('').transform((v) => v.trim().toLowerCase() || 'false').pipe(z.enum(['true', 'false'])).transform((v) => v === 'true'),
   /** Encrypts authenticator secrets. Falls back to JWT_ACCESS_SECRET; changing whichever is used stops existing authenticators working. */
   MFA_ENCRYPTION_KEY: z.string().min(32).optional(),
   // Audio and video calls (LiveKit Cloud or self-hosted). Chat works without these.
