@@ -7,6 +7,8 @@ export const priceText = (rateMinor: number, minutes: number, people: number, ai
 
 /** The AI astrologer is priced and sold in blocks of this many minutes. Its rate is still stored per minute. */
 export const AI_MINUTES = 10;
+/** Free messages for a customer with an astrologer who is OK with free chats. The API decides; this is for texts before sign-in. */
+export const FREE_CHATS = 10;
 
 export const formatDate = (v?: string | Date | null) =>
   v ? new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(v)) : '—';

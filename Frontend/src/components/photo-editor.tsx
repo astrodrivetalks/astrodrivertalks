@@ -43,8 +43,8 @@ export function PhotoPicker({ name, file, onChange }: { name: string; file?: Fil
   );
 }
 
-/** Shows a profile photo with buttons to change or remove it. `path` is the API route, e.g. /me/photo. */
-export function PhotoEditor({ path, name, photo, title = 'Profile photo', hint }: { path: string; name: string; photo?: string | null; title?: string; hint?: string }) {
+/** Shows a profile photo with buttons to change or remove it (unless `removable` is false). `path` is the API route, e.g. /me/photo. */
+export function PhotoEditor({ path, name, photo, title = 'Profile photo', hint, removable = true }: { path: string; name: string; photo?: string | null; title?: string; hint?: string; removable?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error?: string; ok?: string }>({});
@@ -79,7 +79,7 @@ export function PhotoEditor({ path, name, photo, title = 'Profile photo', hint }
           <input ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label={title}
             onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void upload(file); }} />
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}><Camera size={16} aria-hidden /> {busy ? 'Saving…' : photo ? 'Change photo' : 'Add photo'}</Button>
-          {photo && <Button type="button" variant="danger" size="sm" disabled={busy} onClick={remove}><Trash2 size={16} aria-hidden /> Remove</Button>}
+          {photo && removable && <Button type="button" variant="danger" size="sm" disabled={busy} onClick={remove}><Trash2 size={16} aria-hidden /> Remove</Button>}
         </div>
         {message.error && <p role="alert" className="mt-2 text-xs font-medium text-danger">{message.error}</p>}
         {message.ok && <p role="status" className="mt-2 text-xs font-medium text-success">{message.ok}</p>}

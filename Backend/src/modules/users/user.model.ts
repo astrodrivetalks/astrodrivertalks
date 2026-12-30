@@ -24,7 +24,8 @@ const userSchema = new Schema(
       timeZone: { type: String, default: 'Asia/Kolkata' },
     },
     lastLoginAt: Date,
-    aiFreeUsedAt: Date, // booked the free session with AstroBot
+    aiFreeUsedAt: Date, // booked the free chat with AstroBot
+    freeChatUsedAt: Date, // booked the free chat with a human astrologer
     // Authenticator app (see auth/mfa.service.ts). Only mfaEnabledAt is ever returned by the API.
     mfaEnabledAt: Date,
     mfaSecret: { type: String, select: false }, // encrypted

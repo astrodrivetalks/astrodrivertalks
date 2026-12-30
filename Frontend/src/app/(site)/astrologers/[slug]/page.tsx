@@ -48,6 +48,7 @@ async function Booking({ a }: { a: PublicAstrologer }) {
         name: a.displayName,
         isOnline: a.isOnline,
         isAi: a.isAi,
+        freeChat: a.freeChat,
         rates: a.rates,
         availability: a.availability,
       }}

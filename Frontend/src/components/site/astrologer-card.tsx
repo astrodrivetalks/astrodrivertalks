@@ -23,7 +23,7 @@ export function AstrologerCard({ a }: { a: PublicAstrologer }) {
           <div className="flex items-center gap-2">
             <h3 className="truncate font-display text-base font-semibold text-ink-900">{a.displayName}</h3>
             {a.isAi && <Badge>AI</Badge>}
-            {a.isAi && !!a.freeMinutes && <Badge tone="success">{a.freeMinutes} min free</Badge>}
+            {a.freeChat && a.availability.chat && a.rates.chat > 0 && <Badge tone="success">Free chat</Badge>}
             {a.featured && <Badge tone="primary">Top</Badge>}
           </div>
           <p className="mt-0.5 line-clamp-2 text-sm text-ink-600">{a.headline}</p>
@@ -50,7 +50,7 @@ export function AstrologerCard({ a }: { a: PublicAstrologer }) {
         </span>
       </div>
       <span className={`mt-4 flex h-10 items-center justify-center rounded-full text-sm font-semibold transition-colors ${online ? 'bg-primary-500 text-ink-900 group-hover:bg-primary-400' : 'border border-line text-ink-900 group-hover:bg-fundo'}`}>
-        {online ? 'Consult now' : 'Schedule a session'}
+        {online ? 'Book Consulting Now' : 'Book Consulting'}
       </span>
     </Link>
   );

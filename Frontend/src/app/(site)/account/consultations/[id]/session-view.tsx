@@ -11,7 +11,7 @@ import { apiFetch, invalidate, toApiError } from '@/lib/api/browser';
 import { openSessionSocket } from '@/lib/api/session-socket';
 import { useApi } from '@/lib/api/use-api';
 import type { ChatMessage, SessionDetails, SessionState } from '@/lib/account/types';
-import { formatDateTime, humanize } from '@/lib/format';
+import { AI_MINUTES, formatMoney, formatDateTime, humanize } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { Chat } from './chat';
 import { MoreTime } from './more-time';
@@ -61,7 +61,7 @@ function Session({ details: d }: { details: SessionDetails }) {
   return (
     <>
       {more}
-      <AccountTitle title={`${humanize(KIND[d.type])} with ${d.otherName}`} sub={`${d.durationMinutes} minutes · ${d.code}`} action={<StatusBadge value={s.status} />} />
+      <AccountTitle title={`${humanize(KIND[d.type])} with ${d.otherName}`} sub={`${s.freeLeft !== undefined ? 'Free chat' : `${d.durationMinutes} minutes`} · ${d.code}`} action={<StatusBadge value={s.status} />} />
       <WithDetails d={d}>
         {OPEN.includes(s.status) ? <Lobby d={d} canJoin={can(user, 'APP_CONSULTATIONS', 'WRITE')} busy={busy} error={error} onJoin={join} /> : <Finished d={d} status={s.status} onContinue={addTime} />}
       </WithDetails>
@@ -82,7 +82,7 @@ function Lobby({ d, canJoin, busy, error, onJoin }: { d: SessionDetails; canJoin
         {d.scheduledAt && <p className="mt-1 text-sm text-ink-600">Scheduled for {formatDateTime(d.scheduledAt)}</p>}
       </div>
       <p className="max-w-md text-sm text-ink-600">
-        {d.startedAt ? 'This session has started. The time keeps running until you rejoin.' : d.ai ? `The ${d.durationMinutes} minutes start when you join. ${d.otherName} is an AI, not a person.` : `The ${d.durationMinutes} minutes start when you are both here.`}
+        {d.freeLeft !== undefined ? (d.role === 'astrologer' ? `Free chat: the customer can send ${d.freeLeft} messages for free. You are paid only if they pay to go on.` : `You have ${d.freeLeft} free ${d.freeLeft === 1 ? 'chat' : 'chats'}. ${d.ai ? `${d.otherName} is an AI, not a person.` : `Please wait here for ${d.otherName} to join.`}`) : d.startedAt ? 'This session has started. The time keeps running until you rejoin.' : d.ai ? `The ${d.durationMinutes} minutes start when you join. ${d.otherName} is an AI, not a person.` : `The ${d.durationMinutes} minutes start when you are both here.`}
         {d.type !== 'chat' && ` Your browser will ask to use your ${d.type === 'video' ? 'camera and microphone' : 'microphone'}.`}
       </p>
       {!d.callsReady && <Alert tone="warning">Audio and video calls are not set up yet. Please contact support.</Alert>}
@@ -204,6 +204,7 @@ function Live({ details: d, call, added, onAddTime, onLeave, onEnded }: { detail
     return () => { alive = false; clearTimeout(timer); live.close(); socket.current = undefined; document.removeEventListener('visibilitychange', onVisible); };
   }, [connected, d._id, add, onEnded]);
 
+  const free = state.freeLeft !== undefined;
   async function send(body: string) {
     const id = messageId();
     try { await socket.current!.send(id, body); return; }
@@ -212,13 +213,17 @@ function Live({ details: d, call, added, onAddTime, onLeave, onEnded }: { detail
     add([await apiFetch<ChatMessage>(`/me/consultations/${d._id}/messages`, { method: 'POST', body: JSON.stringify({ id, body }) })]);
   }
   async function end() {
-    if (!window.confirm('End the session now? The remaining minutes are not refunded.')) return;
+    if (!window.confirm(free ? 'End the free chat now? You can’t use the remaining free chats later.' : 'End the session now? The remaining minutes are not refunded.')) return;
     setError(undefined);
     try { onEnded(await apiFetch<SessionState>(`/me/consultations/${d._id}/end`, { method: 'POST' })); }
     catch (e) { setError(toApiError(e).message); }
   }
 
-  const canAddTime = d.role === 'customer' && state.status === 'in_progress';
+  // The price of more time is known only once the session runs, so the details loaded before that are read again.
+  const needsPrice = d.role === 'customer' && state.status === 'in_progress' && !d.more;
+  useEffect(() => { if (needsPrice) invalidate(); }, [needsPrice]);
+  const canAddTime = d.role === 'customer' && state.status === 'in_progress' && !state.freeLeft;
+  const freeOver = d.role === 'customer' && state.freeLeft === 0; // the astrologer can still answer the last message
 
   return (
     <WithDetails d={d}>
@@ -229,17 +234,19 @@ function Live({ details: d, call, added, onAddTime, onLeave, onEnded }: { detail
             <h1 className="truncate font-semibold text-ink-900">{d.otherName}</h1>
             <p className="text-xs text-ink-600" role="status">{!connected ? 'Connecting…' : d.ai ? 'AI astrologer · can make mistakes' : state.otherPresent ? 'Here now' : state.startedAt ? 'Away' : `Waiting for ${d.otherName} to join`}</p>
           </div>
-          <Countdown endsAt={endsAt} minutes={d.durationMinutes} />
-          {canAddTime && <Button size="sm" onClick={onAddTime}><Plus size={16} aria-hidden /> Add time</Button>}
+          {free ? <span role="status" className="font-ui text-sm font-semibold text-ink-900">{state.freeLeft} free {state.freeLeft === 1 ? 'chat' : 'chats'} left</span> : <Countdown endsAt={endsAt} minutes={d.durationMinutes} />}
+          {canAddTime && !free && <Button size="sm" onClick={onAddTime}><Plus size={16} aria-hidden /> Add time</Button>}
           <Button variant="outline" size="sm" onClick={onLeave}><LogOut size={16} aria-hidden /> Leave</Button>
           {d.role === 'customer' && state.status === 'in_progress' && <Button variant="danger" size="sm" onClick={end}>End session</Button>}
         </Card>
-        {endsAt !== undefined && <TimeNotice endsAt={endsAt} added={added} onAddTime={canAddTime ? onAddTime : undefined} />}
+        {d.role === 'astrologer' && state.freeLeft === 0 && <Alert tone="warning">The free chats are over. You can answer the last message; the customer can pay to go on.</Alert>}
+        {freeOver && !state.typing && <Alert tone="warning" action={<Button size="sm" onClick={onAddTime}><Plus size={16} aria-hidden /> Pay and chat</Button>}>Your free chats are over. {d.more ? `Pay ${formatMoney(d.more.rateMinor * d.more.people * AI_MINUTES)} for ${AI_MINUTES} minutes to keep chatting.` : 'Pay to keep chatting.'}</Alert>}
+        {!free && endsAt !== undefined && <TimeNotice endsAt={endsAt} added={added} onAddTime={canAddTime ? onAddTime : undefined} />}
         {offline && <Alert tone="warning">Connection problem. Reconnecting…</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
         <div className={!call ? undefined : hasDetails(d) ? 'space-y-4' : 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]'}>
           {call && <Call access={call} type={d.type as 'audio' | 'video'} otherName={d.otherName} otherPhoto={d.otherPhotoUrl} onConnected={() => setConnected(true)} onLeave={onLeave} />}
-          <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} typing={state.typing} onSend={send} /></Card>
+          <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} typing={state.typing} onSend={freeOver ? undefined : send} /></Card>
         </div>
       </div>
     </WithDetails>

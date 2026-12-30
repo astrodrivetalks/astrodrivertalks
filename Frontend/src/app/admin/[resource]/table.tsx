@@ -55,7 +55,8 @@ function RowActions({ r, row, href, onDeleted, onError }: { r: ResourceConfig; r
   // An astrologer without an account in User Management is a profile, so changing it needs that permission too.
   const canEdit = !!r.fields && can(user, key, 'WRITE') && (row.kind !== 'astrologer' || can(user, 'ASTROLOGERS', 'WRITE'));
   const target = row.kind === 'astrologer' ? 'astrologers' : r.slug; // that row is a profile, not an account
-  const canDelete = r.canDelete !== false && !!r.fields && can(user, row.kind === 'astrologer' ? 'ASTROLOGERS' : key, 'DELETE')
+  // AstroBot (isAi) is part of the app, so it has no Delete.
+  const canDelete = r.canDelete !== false && !row.isAi && !!r.fields && can(user, row.kind === 'astrologer' ? 'ASTROLOGERS' : key, 'DELETE')
     && !(r.slug === 'roles' && row.isSystem) && !(r.api === 'users' && (row.status === 'deleted' || row._id === user?.id));
 
   async function remove() {

@@ -18,7 +18,7 @@ export interface BookingInput {
   scheduledAt?: Date; durationMinutes: number; birthProfileIds?: string[]; notes?: string; idempotencyKey: string;
   /** Already paid for directly, at this price. */
   paid?: { rateMinor: number };
-  /** The customer's one free session with the AI astrologer. It has a fixed length. */
+  /** The customer's free chat. Always a chat, never a call; it ends after a number of messages. */
   free?: boolean;
   /** Leaves out people who were deleted since, instead of refusing. */
   dropMissingPeople?: boolean;
@@ -27,13 +27,19 @@ export interface BookingInput {
 /** The price is per person whose details are shared. A session without any costs the same as with one. */
 export const payingFor = (people: number) => Math.max(1, people);
 
-/** How many minutes the customer's free session with this astrologer lasts. 0 when there is none, or it was used. */
-export async function freeMinutes(ctx: Ctx, astrologerId: string) {
-  const a = await AstrologerModel.findOne({ _id: astrologerId, tenantId: ctx.tenantId, status: 'approved', isAi: true }, { freeMinutes: 1 }).lean();
-  if (!a?.freeMinutes || !astrobotReady()) return 0;
-  return (await UserModel.exists({ _id: ctx.userId, tenantId: ctx.tenantId, aiFreeUsedAt: null })) ? a.freeMinutes : 0;
+/** The free messages have to be used within this time. The limit customers notice is the number of messages. */
+const FREE_WINDOW_MINUTES = 60;
+const FREE_CHATS = 10; // the website shows the same number (FREE_CHATS in lib/format)
+/** Each customer has the free chat once with AstroBot, and once with one human astrologer. */
+const usedField = (ai?: boolean | null) => (ai ? 'aiFreeUsedAt' : 'freeChatUsedAt');
+
+/** How many free messages the customer has with this astrologer. 0 unless the astrologer is OK with free chats, or when they were used. */
+export async function freeChats(ctx: Ctx, astrologerId: string) {
+  const a = await AstrologerModel.findOne({ _id: astrologerId, tenantId: ctx.tenantId, status: 'approved', freeChat: true, 'availability.chat': true, 'rates.chat': { $gt: 0 } }, { isAi: 1 }).lean();
+  if (!a || (a.isAi && !astrobotReady())) return 0;
+  return (await UserModel.exists({ _id: ctx.userId, tenantId: ctx.tenantId, [usedField(a.isAi)]: null })) ? FREE_CHATS : 0;
 }
-const freeUsed = () => new AppError(409, 'FREE_USED', 'You have already used your free session. You can book a paid one.');
+const freeUsed = () => new AppError(409, 'FREE_USED', 'You have already used your free chats. You can book a paid session.');
 
 /** Everything that is checked before money is taken. The price is always computed here, on the server. */
 export async function quote(ctx: Ctx, input: Omit<BookingInput, 'idempotencyKey'>) {
@@ -60,10 +66,10 @@ export async function book(ctx: Ctx, request: BookingInput) {
   let input = request;
   const existing = await TransactionModel.findOne({ tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey });
   if (existing) return ConsultationModel.findById(existing.consultationId).lean();
+  const freeLeft = input.free ? await freeChats(ctx, input.astrologerId) : 0;
   if (input.free) {
-    const durationMinutes = await freeMinutes(ctx, input.astrologerId);
-    if (!durationMinutes) throw freeUsed();
-    input = { ...input, durationMinutes, mode: 'instant', scheduledAt: undefined };
+    if (!freeLeft) throw freeUsed();
+    input = { ...input, type: 'chat', durationMinutes: FREE_WINDOW_MINUTES, mode: 'instant', scheduledAt: undefined };
   }
   const { astrologer, rateMinor: rate, peopleCount, amountMinor: price, birthProfileIds } = await quote(ctx, input);
   const amountMinor = input.free ? 0 : price;
@@ -73,13 +79,13 @@ export async function book(ctx: Ctx, request: BookingInput) {
     const twin = await TransactionModel.findOne({ tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey }).session(session); // the same request, sent twice at once
     if (twin) return ConsultationModel.findById(twin.consultationId).session(session).lean();
     // Taken inside the transaction, so two bookings at once can't both be free.
-    if (input.free && !(await UserModel.updateOne({ _id: ctx.userId, tenantId: ctx.tenantId, aiFreeUsedAt: null }, { $set: { aiFreeUsedAt: new Date() } }, { session })).modifiedCount) throw freeUsed();
+    if (input.free && !(await UserModel.updateOne({ _id: ctx.userId, tenantId: ctx.tenantId, [usedField(astrologer.isAi)]: null }, { $set: { [usedField(astrologer.isAi)]: new Date() } }, { session })).modifiedCount) throw freeUsed();
     const code = await nextCode(ctx.tenantId, 'consultations', 'CON');
     const [consultation] = await ConsultationModel.create([{
       tenantId: ctx.tenantId, code, customerId: ctx.userId, astrologerId: astrologer._id,
       birthProfileIds, type: input.type, mode: input.mode, scheduledAt: input.scheduledAt,
       durationMinutes: input.durationMinutes, ratePerMinuteMinor: rate, peopleCount, amountMinor, currency: astrologer.currency,
-      status: 'confirmed', paymentStatus: 'paid', notes: input.notes, cancellationTerms, ...(astrologer.isAi ? { ai: true } : {}), ...(input.free ? { free: true } : {}),
+      status: 'confirmed', paymentStatus: 'paid', notes: input.notes, cancellationTerms, ...(astrologer.isAi ? { ai: true } : {}), ...(input.free ? { free: true, freeLeft } : {}),
     }], { session });
 
     if (amountMinor > 0) await debit({
@@ -144,7 +150,7 @@ export async function cancel(ctx: Ctx, id: string, input: { reason?: string; exp
     const kept = refund.paidMinor - refund.refundMinor;
     c.status = 'cancelled';
     c.cancellationReason = reason ?? 'Cancelled by customer';
-    if (c.free) await UserModel.updateOne({ _id: ctx.userId, tenantId: ctx.tenantId }, { $unset: { aiFreeUsedAt: 1 } }, { session }); // it never started, so it can be used later
+    if (c.free) await UserModel.updateOne({ _id: ctx.userId, tenantId: ctx.tenantId }, { $unset: { [usedField(c.ai)]: 1 } }, { session }); // it never started, so it can be used later
     if (c.paymentStatus === 'paid') {
       for (const [balanceType, amountMinor] of parts) {
         if (amountMinor > 0) await credit({

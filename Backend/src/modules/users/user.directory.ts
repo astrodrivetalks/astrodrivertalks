@@ -21,7 +21,7 @@ const query = z.object({
   status: z.preprocess(blank, z.enum(['active', 'pending', 'suspended', 'deleted', NO_ACCOUNT]).optional()),
 });
 
-interface Row { _id: Types.ObjectId; kind: 'account' | 'astrologer'; name: string; photoUrl?: string; email?: string; userType: string; status: string; lastLoginAt?: Date; roleIds?: Types.ObjectId[] }
+interface Row { _id: Types.ObjectId; kind: 'account' | 'astrologer'; name: string; isAi?: boolean; photoUrl?: string; email?: string; userType: string; status: string; lastLoginAt?: Date; roleIds?: Types.ObjectId[] }
 const PROFILE = { displayName: 1, photoUrl: 1, specializations: 1, status: 1, userId: 1 }; // never the private phone or email
 
 /**
@@ -54,7 +54,7 @@ export async function userDirectory(req: Request) {
         { $match: profileMatch },
         { $lookup: { from: UserModel.collection.name, localField: 'userId', foreignField: '_id', pipeline: [{ $project: { _id: 1 } }], as: 'account' } },
         { $match: { account: { $size: 0 } } },
-        { $project: { kind: { $literal: 'astrologer' }, name: '$displayName', photoUrl: 1, userType: { $literal: 'astrologer' }, status: { $literal: NO_ACCOUNT }, createdAt: 1 } },
+        { $project: { kind: { $literal: 'astrologer' }, name: '$displayName', isAi: 1, photoUrl: 1, userType: { $literal: 'astrologer' }, status: { $literal: NO_ACCOUNT }, createdAt: 1 } },
       ],
     } }] : []),
     { $sort: { createdAt: -1, _id: -1 } },

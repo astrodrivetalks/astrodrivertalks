@@ -24,8 +24,8 @@ interface Props {
   /** Missing when the role can't see the wallet; the API still checks the balance. */
   walletMinor?: number;
   userName?: string;
-  /** The customer's free session with the AI astrologer, when it is still unused. */
-  freeMinutes?: number;
+  /** Free messages with the AI astrologer, when they are still unused. */
+  freeChats?: number;
   /** The customer's saved people. Missing when the role can't see them, or while they load. */
   people?: BirthProfile[];
   loadingPeople: boolean;
@@ -48,7 +48,7 @@ function termsText(t: CancellationTerms, scheduled: boolean) {
   return `Free cancellation until ${t.freeMinutes ? `${span(t.freeMinutes)} before the start` : 'the start time'}. After that the charge is ${fee}. ${noShow}`;
 }
 
-export function BookingForm({ astrologer: a, walletMinor, userName, freeMinutes: free = 0, people, loadingPeople, canAddPeople, canDeletePeople, minScheduleAt }: Props) {
+export function BookingForm({ astrologer: a, walletMinor, userName, freeChats = 0, people, loadingPeople, canAddPeople, canDeletePeople, minScheduleAt }: Props) {
   const modes = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0);
   const dialog = useRef<HTMLDialogElement>(null);
   const freeKey = useRef<string>(undefined); // the same when it is tried again
@@ -64,7 +64,7 @@ export function BookingForm({ astrologer: a, walletMinor, userName, freeMinutes:
     action: async (_p, fd) => {
       const r = readBooking(fd);
       if (!('booking' in r)) return r;
-      if (free) {
+      if (freeChats && r.booking.type === 'chat') {
         const paid = await payBooking({ ...r.booking, mode: 'instant', free: true }, 'wallet', (freeKey.current ??= crypto.randomUUID()), () => undefined);
         if (paid.consultationId) go(`/account/consultations/${paid.consultationId}`);
         else invalidate(); // it may have been used in another tab
@@ -77,6 +77,7 @@ export function BookingForm({ astrologer: a, walletMinor, userName, freeMinutes:
     prepare: (fd) => { people?.filter(isTicked).forEach((p) => fd.append('birthProfileIds', p._id)); },
   });
   const { type, mode: when, durationMinutes: duration } = formik.values;
+  const free = type === 'chat' ? freeChats : 0; // calls are always paid
   const terms = useApi<CancellationTerms>(`/me/cancellation-terms?type=${type}&mode=${when}`).data;
   const { setFieldValue } = formik;
   // The astrologer went offline while this form was open: "Start now" isn't possible any more.
@@ -98,7 +99,7 @@ export function BookingForm({ astrologer: a, walletMinor, userName, freeMinutes:
             {modes.map((m) => {
               const I = ICON[m];
               return (
-                <button key={m} type="button" onClick={() => formik.setFieldValue('type', m)} aria-pressed={type === m}
+                <button key={m} type="button" onClick={() => { void formik.setFieldValue('type', m); if (m === 'chat' && freeChats) void formik.setFieldValue('mode', 'instant'); }} aria-pressed={type === m}
                   className={cx('flex flex-col items-center gap-1 rounded-2xl border py-3 text-sm font-semibold', type === m ? 'border-ink-900 bg-primary-100 text-ink-900' : 'border-line text-ink-800 hover:bg-fundo')}>
                   <I size={18} aria-hidden /> {LABEL[m]}
                 </button>
@@ -136,8 +137,8 @@ export function BookingForm({ astrologer: a, walletMinor, userName, freeMinutes:
 
         {free ? (
           <div className="rounded-2xl bg-fundo p-4 text-sm text-ink-800">
-            <p className="flex justify-between font-semibold text-ink-900"><span>{free} minutes</span><span>Free</span></p>
-            <p className="mt-1.5">Nothing is charged automatically. To go on after that, add time at {formatMoney(a.rates[type] * count * AI_MINUTES)} for {AI_MINUTES} minutes.</p>
+            <p className="flex justify-between font-semibold text-ink-900"><span>{free} chats</span><span>Free</span></p>
+            <p className="mt-1.5">You can send {free} messages for free, within one hour. Nothing is charged automatically. To go on after that, pay {formatMoney(a.rates[type] * count * AI_MINUTES)} for {AI_MINUTES} minutes.</p>
           </div>
         ) : <div className="rounded-2xl bg-fundo p-4 text-sm">
           <div className="flex justify-between text-ink-600"><span>{priceText(a.rates[type], duration, count, a.isAi)}</span><span className="font-ui font-semibold text-ink-900 tabular">{formatMoney(total)}</span></div>
@@ -145,7 +146,7 @@ export function BookingForm({ astrologer: a, walletMinor, userName, freeMinutes:
         </div>}
 
         <FormMessage error={state.error} />
-        <Button type="submit" disabled={formik.isSubmitting || loadingPeople || !!editing} className="w-full">{free ? `Start ${free} free minutes` : `Pay ${formatMoney(total)} and book`}</Button>
+        <Button type="submit" disabled={formik.isSubmitting || loadingPeople || !!editing} className="w-full">{free ? `Start ${free} free chats` : `Pay ${formatMoney(total)} and book`}</Button>
         {editing && <p className="text-center text-xs font-medium text-ink-900">Save or cancel the customer details above first.</p>}
         {!free && terms && <p className="text-center text-xs text-ink-600">{termsText(terms, when === 'scheduled')} <Link href="/p/refund-policy" className="underline">Refund policy</Link></p>}
       </Form>

@@ -18,6 +18,8 @@ export type Purchase =
   | { kind: 'more'; consultationId: string; minutes: number; rateMinor: number };
 type Ctx = { tenantId: Types.ObjectId; userId: string };
 
+const isFree = { $gt: ['$freeLeft', null] }; // the field is there
+
 /** After a session ended, the customer can pay to continue it for this long. */
 const CONTINUE_MS = 60 * 60_000;
 
@@ -44,8 +46,15 @@ export async function moreRate(c: Consultation): Promise<MorePrice | null> {
   return { rateMinor, people: payingFor(people.length ? await BirthProfileModel.countDocuments({ _id: { $in: people }, tenantId: c.tenantId, userId: c.customerId, deletedAt: null }) : 0) };
 }
 
+/** Paying ends the free messages, so nobody pays while some are left. */
+function assertFreeUsed(c: Consultation) {
+  if (running(c) && c.freeLeft) throw AppError.conflict(`You still have ${c.freeLeft} free chats. You can pay when they are used.`);
+}
+
 export async function quoteMore(ctx: Ctx, id: string, minutes: number) {
-  const price = await moreRate(await own(ctx, id));
+  const c = await own(ctx, id);
+  assertFreeUsed(c);
+  const price = await moreRate(c);
   if (!price) throw AppError.conflict('More time can’t be added now. Book a new session instead.');
   return { rateMinor: price.rateMinor, amountMinor: price.rateMinor * price.people * minutes };
 }
@@ -56,12 +65,17 @@ export async function buyMore(ctx: Ctx, input: { consultationId: string; minutes
   const before = await TransactionModel.findOne({ tenantId: ctx.tenantId, idempotencyKey }).lean();
   if (before) return { consultationId: String(before.consultationId) };
   const c = await own(ctx, input.consultationId);
+  if (!input.paid) assertFreeUsed(c);
   const extended = running(c) && await withTransaction(async (session) => {
     if (await TransactionModel.exists({ tenantId: ctx.tenantId, idempotencyKey }).session(session)) return true; // the same request, sent twice at once
     const amountMinor = c.ratePerMinuteMinor * (c.peopleCount ?? 1) * minutes;
     const updated = await ConsultationModel.findOneAndUpdate(
       { _id: c._id, status: 'in_progress', endsAt: { $gt: new Date() } },
-      [{ $set: { endsAt: { $add: ['$endsAt', minutes * 60_000] }, durationMinutes: { $add: ['$durationMinutes', minutes] }, amountMinor: { $add: ['$amountMinor', amountMinor] } } }],
+      // After the free messages the paid time starts now: what was left of the free hour isn't added to it.
+      [{ $set: {
+        endsAt: { $add: [{ $cond: [isFree, new Date(), '$endsAt'] }, minutes * 60_000] },
+        durationMinutes: { $add: [{ $cond: [isFree, 0, '$durationMinutes'] }, minutes] }, amountMinor: { $add: ['$amountMinor', amountMinor] },
+      } }, { $unset: 'freeLeft' }],
       { returnDocument: 'after', session, updatePipeline: true },
     ).lean();
     if (!updated) return false; // the time ran out just now

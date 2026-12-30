@@ -163,10 +163,10 @@ customerRouter.post('/consultations', can('APP_CONSULTATIONS.WRITE'), asyncHandl
   res.status(201).json({ success: true, data: c });
 }));
 
-/** The free session with the AI astrologer: its length, or 0 when it was used. */
+/** The free chat with this astrologer: how many messages, or 0 when there is none or it was used. */
 customerRouter.get('/free-session', can('APP_CONSULTATIONS.READ'), asyncHandler(async (req, res) => {
   const { astrologerId } = z.object({ astrologerId: objectId }).parse(req.query);
-  res.json({ success: true, data: { minutes: await consultations.freeMinutes(ctx(req), astrologerId) } });
+  res.json({ success: true, data: { chats: await consultations.freeChats(ctx(req), astrologerId) } });
 }));
 
 /** The terms a booking made now would have. */

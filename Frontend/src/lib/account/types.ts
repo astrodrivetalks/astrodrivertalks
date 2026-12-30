@@ -17,6 +17,8 @@ export interface SessionState {
   scheduledAt?: string; opensAt?: string | null; startedAt?: string; endedAt?: string; remainingMs?: number; otherPresent: boolean;
   /** The astrologer is AstroBot, an AI. `typing`: it is writing a reply. */
   ai?: boolean; typing?: boolean;
+  /** Free messages left in a free chat. Missing in a paid one. */
+  freeLeft?: number;
 }
 export interface SessionDetails extends SessionState {
   otherName: string; otherPhotoUrl?: string; notes?: string; callsReady: boolean;

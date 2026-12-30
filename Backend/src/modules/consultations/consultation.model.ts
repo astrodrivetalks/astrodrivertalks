@@ -20,7 +20,8 @@ const consultationSchema = new Schema(
     customerSeenAt: Date,
     astrologerSeenAt: Date,
     ai: Boolean, // with AstroBot (see astrobot.service.ts)
-    free: Boolean, // started as the free session with AstroBot; time added later is paid
+    free: Boolean, // started as the customer's free chat
+    freeLeft: Number, // messages the customer can still send for free; removed when they pay
     aiReplyingUntil: Date, // it is writing a reply; free again after this time if the server stopped
     durationMinutes: { type: Number, min: 1, required: true },
     ratePerMinuteMinor: { type: Number, min: 0, required: true }, // for one person

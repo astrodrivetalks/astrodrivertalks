@@ -156,7 +156,7 @@ function Edit({ r, fields, id, record, values = record, editable, deletable, ref
         <div className="min-w-0 space-y-6">
           {fields ? (
             <Card className="p-4 sm:p-6 md:p-8">
-              {hasPhoto && <div className="mb-6"><PhotoEditor path={`/admin/${isAccount ? 'users' : 'astrologers'}/${id}/photo`} name={title} photo={photo} hint="Shown in a circle next to the name. Saved straight away, without Save changes." /></div>}
+              {hasPhoto && <div className="mb-6"><PhotoEditor path={`/admin/${isAccount ? 'users' : 'astrologers'}/${id}/photo`} name={title} photo={photo} removable={!(record.isAi ?? getPath(record, 'astrologer.isAi'))} hint="Shown in a circle next to the name. Saved straight away, without Save changes." /></div>}
               {/* The key reloads a form kept in memory once its record has changed, so old values can't overwrite newer ones. */}
               <ResourceForm key={`${record.updatedAt}|${getPath(record, 'astrologer.updatedAt')}`} readOnly={!editable} fields={fields} values={values} otherValues={otherValues(record)} action={action ?? saveResource.bind(null, r.slug, id, fields)} cancelHref={listHref(r.slug, record.userType)} isEdit refOptions={refOptions} />
             </Card>

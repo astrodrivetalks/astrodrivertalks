@@ -4,7 +4,7 @@ import { BirthProfileModel } from '../birth-profiles/birth-profile.model.js';
 import { AstrologerModel } from '../catalog/catalog.models.js';
 import { UserModel } from '../users/user.model.js';
 import { CONSULTATION_STATUSES, ConsultationModel } from './consultation.model.js';
-import { replySoon } from './astrobot.service.js';
+import { giveBackFree, replySoon } from './astrobot.service.js';
 import { callAccess, callsConfigured, closeRoom } from './livekit.js';
 import { moreRate } from './purchase.service.js';
 import { ConsultationMessageModel } from './message.model.js';
@@ -81,6 +81,7 @@ export function view(c: Consultation, role: Role) {
     remainingMs: running ? Math.max(0, c.endsAt!.getTime() - Date.now()) : undefined,
     otherPresent: present(role === 'customer' ? c.astrologerSeenAt : c.customerSeenAt),
     ai: !!c.ai, // the astrologer is AstroBot
+    freeLeft: c.freeLeft ?? undefined, // free messages left; missing in a paid session
     typing: !!c.ai && !!c.aiReplyingUntil && c.aiReplyingUntil.getTime() > Date.now(),
   };
 }
@@ -161,7 +162,11 @@ export async function send(ctx: Ctx, id: string, body: string, messageId?: strin
   const saved = messageId && (await ConsultationMessageModel.findOne({ _id: messageId, consultationId: c._id, senderId: ctx.userId }).lean());
   if (saved) return publicMessage(saved);
   assertOpen(c);
-  const message = publicMessage(await ConsultationMessageModel.create({ ...(messageId ? { _id: messageId } : {}), tenantId: ctx.tenantId, consultationId: c._id, senderId: ctx.userId, senderRole: role, body }));
+  const free = role === 'customer' && c.freeLeft != null;
+  // Counted before saving, so messages sent at once can't get past the limit.
+  if (free && !(await ConsultationModel.updateOne({ _id: c._id, freeLeft: { $gt: 0 } }, { $inc: { freeLeft: -1 } })).modifiedCount
+    && (await findOne(c._id))?.freeLeft != null) throw new AppError(402, 'FREE_OVER', 'Your free chats are over. Pay to continue.'); // unless they paid just now
+  const message = publicMessage(await ConsultationMessageModel.create({ ...(messageId ? { _id: messageId } : {}), tenantId: ctx.tenantId, consultationId: c._id, senderId: ctx.userId, senderRole: role, body }).catch(async (err) => { if (free) await giveBackFree(c._id); throw err; }));
   if (role === 'customer') replySoon(c);
   return message;
 }
