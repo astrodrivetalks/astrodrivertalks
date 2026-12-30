@@ -13,7 +13,7 @@ import { BookingForm } from './booking-form';
 type Mode = 'chat' | 'audio' | 'video';
 interface Props {
   slug: string;
-  astrologer: { id: string; name: string; isOnline: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
+  astrologer: { id: string; name: string; isOnline: boolean; isAi?: boolean; rates: Record<Mode, number>; availability: Record<Mode, boolean> };
   minScheduleAt: string;
 }
 
@@ -25,9 +25,10 @@ export function BookingPanel({ slug, astrologer: loaded, minScheduleAt }: Props)
   const canBook = isCustomer && can(user, 'APP_CONSULTATIONS', 'WRITE');
   const seesWallet = can(user, 'APP_WALLET', 'READ');
   const wallet = useApi<{ totalMinor: number }>(canBook && seesWallet ? '/me/wallet' : null);
+  const free = useApi<{ minutes: number }>(canBook && astrologer.isAi ? `/me/free-session?astrologerId=${astrologer.id}` : null);
   const profiles = useApi<Paged<BirthProfile>>(canBook && can(user, 'APP_BIRTH_PROFILES', 'READ') ? '/birth-profiles?limit=50' : null);
 
-  if (status === 'loading') return <Skeleton className="h-64" />;
+  if (status === 'loading' || (free.loading && !free.data)) return <Skeleton className="h-64" />;
   if (!user) {
     return (
       <div className="space-y-3">
@@ -44,6 +45,7 @@ export function BookingPanel({ slug, astrologer: loaded, minScheduleAt }: Props)
       minScheduleAt={minScheduleAt}
       astrologer={astrologer}
       walletMinor={walletMinor}
+      freeMinutes={astrologer.isOnline ? free.data?.minutes : 0}
       userName={user.name}
       people={profiles.data?.items}
       loadingPeople={profiles.loading && !profiles.data}

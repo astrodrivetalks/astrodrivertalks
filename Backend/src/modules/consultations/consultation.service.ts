@@ -1,6 +1,7 @@
 import type { ClientSession, Types } from 'mongoose';
 import { directPayment, sendCancelRefund, startCancelRefund } from '../commerce/refund.service.js';
 import { currentTerms, refundNow, type CancellationTerms, type Refund } from './cancellation.js';
+import { astrobotReady } from './astrobot.service.js';
 import { ConsultationModel } from './consultation.model.js';
 import { AstrologerModel, ReviewModel } from '../catalog/catalog.models.js';
 import { TransactionModel, WalletLedgerModel } from '../commerce/commerce.models.js';
@@ -17,6 +18,8 @@ export interface BookingInput {
   scheduledAt?: Date; durationMinutes: number; birthProfileIds?: string[]; notes?: string; idempotencyKey: string;
   /** Already paid for directly, at this price. */
   paid?: { rateMinor: number };
+  /** The customer's one free session with the AI astrologer. It has a fixed length. */
+  free?: boolean;
   /** Leaves out people who were deleted since, instead of refusing. */
   dropMissingPeople?: boolean;
 }
@@ -24,11 +27,20 @@ export interface BookingInput {
 /** The price is per person whose details are shared. A session without any costs the same as with one. */
 export const payingFor = (people: number) => Math.max(1, people);
 
+/** How many minutes the customer's free session with this astrologer lasts. 0 when there is none, or it was used. */
+export async function freeMinutes(ctx: Ctx, astrologerId: string) {
+  const a = await AstrologerModel.findOne({ _id: astrologerId, tenantId: ctx.tenantId, status: 'approved', isAi: true }, { freeMinutes: 1 }).lean();
+  if (!a?.freeMinutes || !astrobotReady()) return 0;
+  return (await UserModel.exists({ _id: ctx.userId, tenantId: ctx.tenantId, aiFreeUsedAt: null })) ? a.freeMinutes : 0;
+}
+const freeUsed = () => new AppError(409, 'FREE_USED', 'You have already used your free session. You can book a paid one.');
+
 /** Everything that is checked before money is taken. The price is always computed here, on the server. */
 export async function quote(ctx: Ctx, input: Omit<BookingInput, 'idempotencyKey'>) {
   const astrologer = await AstrologerModel.findOne({ _id: input.astrologerId, tenantId: ctx.tenantId, status: 'approved' });
   if (!astrologer) throw AppError.notFound('Astrologer not available');
   if (!astrologer.availability?.[input.type]) throw AppError.badRequest(`${input.type} consultations are not offered by this astrologer`);
+  if (astrologer.isAi && (input.type !== 'chat' || !astrobotReady())) throw AppError.badRequest('This AI astrologer is not available right now. Please choose another astrologer.');
   if (input.mode === 'instant' && !astrologer.isOnline) throw AppError.badRequest('Astrologer is offline. Please schedule instead.');
   // Paying can take a few minutes, so a time that was fine before is still accepted afterwards.
   if (input.mode === 'scheduled' && (!input.scheduledAt || new Date(input.scheduledAt).getTime() < Date.now() + (input.paid ? 0 : 15 * 60_000))) {
@@ -44,24 +56,33 @@ export async function quote(ctx: Ctx, input: Omit<BookingInput, 'idempotencyKey'
   return { astrologer, rateMinor, peopleCount, amountMinor: rateMinor * input.durationMinutes * peopleCount, birthProfileIds: wanted.filter((id) => found.includes(id)) };
 }
 
-export async function book(ctx: Ctx, input: BookingInput) {
+export async function book(ctx: Ctx, request: BookingInput) {
+  let input = request;
   const existing = await TransactionModel.findOne({ tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey });
   if (existing) return ConsultationModel.findById(existing.consultationId).lean();
-  const { astrologer, rateMinor: rate, peopleCount, amountMinor, birthProfileIds } = await quote(ctx, input);
+  if (input.free) {
+    const durationMinutes = await freeMinutes(ctx, input.astrologerId);
+    if (!durationMinutes) throw freeUsed();
+    input = { ...input, durationMinutes, mode: 'instant', scheduledAt: undefined };
+  }
+  const { astrologer, rateMinor: rate, peopleCount, amountMinor: price, birthProfileIds } = await quote(ctx, input);
+  const amountMinor = input.free ? 0 : price;
   const cancellationTerms = await currentTerms(ctx.tenantId, input.type, input.mode);
 
   return withTransaction(async (session) => {
     const twin = await TransactionModel.findOne({ tenantId: ctx.tenantId, idempotencyKey: input.idempotencyKey }).session(session); // the same request, sent twice at once
     if (twin) return ConsultationModel.findById(twin.consultationId).session(session).lean();
+    // Taken inside the transaction, so two bookings at once can't both be free.
+    if (input.free && !(await UserModel.updateOne({ _id: ctx.userId, tenantId: ctx.tenantId, aiFreeUsedAt: null }, { $set: { aiFreeUsedAt: new Date() } }, { session })).modifiedCount) throw freeUsed();
     const code = await nextCode(ctx.tenantId, 'consultations', 'CON');
     const [consultation] = await ConsultationModel.create([{
       tenantId: ctx.tenantId, code, customerId: ctx.userId, astrologerId: astrologer._id,
       birthProfileIds, type: input.type, mode: input.mode, scheduledAt: input.scheduledAt,
       durationMinutes: input.durationMinutes, ratePerMinuteMinor: rate, peopleCount, amountMinor, currency: astrologer.currency,
-      status: 'confirmed', paymentStatus: 'paid', notes: input.notes, cancellationTerms,
+      status: 'confirmed', paymentStatus: 'paid', notes: input.notes, cancellationTerms, ...(astrologer.isAi ? { ai: true } : {}), ...(input.free ? { free: true } : {}),
     }], { session });
 
-    await debit({
+    if (amountMinor > 0) await debit({
       tenantId: ctx.tenantId, userId: ctx.userId, amountMinor, category: 'consultation', cashOnly: !!input.paid, session,
       reference: { type: 'consultation', id: String(consultation._id) },
       description: `${input.type} consultation with ${astrologer.displayName} (${input.durationMinutes} min${peopleCount > 1 ? `, ${peopleCount} people` : ''})`,
@@ -123,6 +144,7 @@ export async function cancel(ctx: Ctx, id: string, input: { reason?: string; exp
     const kept = refund.paidMinor - refund.refundMinor;
     c.status = 'cancelled';
     c.cancellationReason = reason ?? 'Cancelled by customer';
+    if (c.free) await UserModel.updateOne({ _id: ctx.userId, tenantId: ctx.tenantId }, { $unset: { aiFreeUsedAt: 1 } }, { session }); // it never started, so it can be used later
     if (c.paymentStatus === 'paid') {
       for (const [balanceType, amountMinor] of parts) {
         if (amountMinor > 0) await credit({

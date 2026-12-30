@@ -156,11 +156,17 @@ customerRouter.post('/consultations/:id/more', can('APP_CONSULTATIONS.WRITE'), a
 }));
 
 customerRouter.post('/consultations', can('APP_CONSULTATIONS.WRITE'), asyncHandler(async (req, res) => {
-  const b = booking.parse(req.body);
+  const b = booking.extend({ free: z.boolean().optional() }).parse(req.body);
   const birthProfileIds = b.birthProfileIds ?? (b.birthProfileId ? [b.birthProfileId] : []); // older clients send one
   const c = await consultations.book(ctx(req), { ...b, birthProfileIds, idempotencyKey: b.idempotencyKey ?? crypto.randomUUID() });
   auditChange(req, { after: c });
   res.status(201).json({ success: true, data: c });
+}));
+
+/** The free session with the AI astrologer: its length, or 0 when it was used. */
+customerRouter.get('/free-session', can('APP_CONSULTATIONS.READ'), asyncHandler(async (req, res) => {
+  const { astrologerId } = z.object({ astrologerId: objectId }).parse(req.query);
+  res.json({ success: true, data: { minutes: await consultations.freeMinutes(ctx(req), astrologerId) } });
 }));
 
 /** The terms a booking made now would have. */

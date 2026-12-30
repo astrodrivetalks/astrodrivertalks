@@ -15,6 +15,8 @@ export type SessionRole = 'customer' | 'astrologer';
 export interface SessionState {
   _id: string; code: string; type: 'chat' | 'audio' | 'video'; status: string; role: SessionRole; durationMinutes: number;
   scheduledAt?: string; opensAt?: string | null; startedAt?: string; endedAt?: string; remainingMs?: number; otherPresent: boolean;
+  /** The astrologer is AstroBot, an AI. `typing`: it is writing a reply. */
+  ai?: boolean; typing?: boolean;
 }
 export interface SessionDetails extends SessionState {
   otherName: string; otherPhotoUrl?: string; notes?: string; callsReady: boolean;

@@ -4,6 +4,7 @@ import { BirthProfileModel } from '../birth-profiles/birth-profile.model.js';
 import { AstrologerModel } from '../catalog/catalog.models.js';
 import { UserModel } from '../users/user.model.js';
 import { CONSULTATION_STATUSES, ConsultationModel } from './consultation.model.js';
+import { replySoon } from './astrobot.service.js';
 import { callAccess, callsConfigured, closeRoom } from './livekit.js';
 import { moreRate } from './purchase.service.js';
 import { ConsultationMessageModel } from './message.model.js';
@@ -79,6 +80,8 @@ export function view(c: Consultation, role: Role) {
     /** Time left, not an end time, so a wrong clock on the device doesn't matter. Missing until both have joined. */
     remainingMs: running ? Math.max(0, c.endsAt!.getTime() - Date.now()) : undefined,
     otherPresent: present(role === 'customer' ? c.astrologerSeenAt : c.customerSeenAt),
+    ai: !!c.ai, // the astrologer is AstroBot
+    typing: !!c.ai && !!c.aiReplyingUntil && c.aiReplyingUntil.getTime() > Date.now(),
   };
 }
 
@@ -123,7 +126,7 @@ export async function sync(ctx: Ctx, id: string, since?: Date) {
     const mine = role === 'customer' ? 'customerSeenAt' : 'astrologerSeenAt';
     const now = new Date();
     if (!c[mine] || now.getTime() - c[mine].getTime() > SEEN_WRITE_MS) {
-      c = (await ConsultationModel.findOneAndUpdate({ _id: c._id }, { $set: { [mine]: now } }, { returnDocument: 'after' }).lean()) ?? c;
+      c = (await ConsultationModel.findOneAndUpdate({ _id: c._id }, { $set: { [mine]: now, ...(c.ai ? { astrologerSeenAt: now } : {}) } }, { returnDocument: 'after' }).lean()) ?? c;
     }
     if (!c.startedAt && OPEN.includes(c.status) && present(c.customerSeenAt) && present(c.astrologerSeenAt)) {
       const started = await ConsultationModel.findOneAndUpdate(
@@ -133,6 +136,7 @@ export async function sync(ctx: Ctx, id: string, since?: Date) {
       ).lean();
       c = started ?? (await findOne(c._id)) ?? c;
     }
+    replySoon(c); // AstroBot: the opening, or a reply that was interrupted
   }
   return { session: view(c, role), messages: await messages(c._id, since) };
 }
@@ -157,7 +161,9 @@ export async function send(ctx: Ctx, id: string, body: string, messageId?: strin
   const saved = messageId && (await ConsultationMessageModel.findOne({ _id: messageId, consultationId: c._id, senderId: ctx.userId }).lean());
   if (saved) return publicMessage(saved);
   assertOpen(c);
-  return publicMessage(await ConsultationMessageModel.create({ ...(messageId ? { _id: messageId } : {}), tenantId: ctx.tenantId, consultationId: c._id, senderId: ctx.userId, senderRole: role, body }));
+  const message = publicMessage(await ConsultationMessageModel.create({ ...(messageId ? { _id: messageId } : {}), tenantId: ctx.tenantId, consultationId: c._id, senderId: ctx.userId, senderRole: role, body }));
+  if (role === 'customer') replySoon(c);
+  return message;
 }
 
 /** Only the customer can end early, because they have paid for the full time. The astrologer can leave and rejoin. */

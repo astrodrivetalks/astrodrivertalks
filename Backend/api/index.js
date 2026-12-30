@@ -2,11 +2,12 @@
 let appPromise; // the Express app plus one MongoDB connection, reused while the instance is warm
 
 async function getApp() {
-  const [{ createApp }, { connectDatabase }, { syncPermissionCatalog }, { syncMainRoles }] = await Promise.all([
-    import('../dist/app.js'), import('../dist/config/database.js'), import('../dist/modules/roles/role.model.js'), import('../dist/modules/roles/main-roles.js'),
+  const [{ createApp }, { connectDatabase }, { syncPermissionCatalog }, { syncMainRoles }, { syncAstrobot }] = await Promise.all([
+    import('../dist/app.js'), import('../dist/config/database.js'), import('../dist/modules/roles/role.model.js'), import('../dist/modules/roles/main-roles.js'), import('../dist/modules/catalog/astrobot.js'),
   ]);
   await connectDatabase();
   syncPermissionCatalog().then(syncMainRoles).catch((err) => console.error('Permission catalog sync failed:', err?.message));
+  syncAstrobot().catch((err) => console.error('Adding AstroBot failed:', err?.message));
   return createApp();
 }
 

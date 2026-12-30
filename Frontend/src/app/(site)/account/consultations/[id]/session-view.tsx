@@ -82,7 +82,7 @@ function Lobby({ d, canJoin, busy, error, onJoin }: { d: SessionDetails; canJoin
         {d.scheduledAt && <p className="mt-1 text-sm text-ink-600">Scheduled for {formatDateTime(d.scheduledAt)}</p>}
       </div>
       <p className="max-w-md text-sm text-ink-600">
-        {d.startedAt ? 'This session has started. The time keeps running until you rejoin.' : `The ${d.durationMinutes} minutes start when you are both here.`}
+        {d.startedAt ? 'This session has started. The time keeps running until you rejoin.' : d.ai ? `The ${d.durationMinutes} minutes start when you join. ${d.otherName} is an AI, not a person.` : `The ${d.durationMinutes} minutes start when you are both here.`}
         {d.type !== 'chat' && ` Your browser will ask to use your ${d.type === 'video' ? 'camera and microphone' : 'microphone'}.`}
       </p>
       {!d.callsReady && <Alert tone="warning">Audio and video calls are not set up yet. Please contact support.</Alert>}
@@ -227,7 +227,7 @@ function Live({ details: d, call, added, onAddTime, onLeave, onEnded }: { detail
           <Avatar name={d.otherName} photo={d.otherPhotoUrl} size={44} online={state.otherPresent} />
           <div className="min-w-36 flex-1">
             <h1 className="truncate font-semibold text-ink-900">{d.otherName}</h1>
-            <p className="text-xs text-ink-600" role="status">{!connected ? 'Connecting…' : state.otherPresent ? 'Here now' : state.startedAt ? 'Away' : `Waiting for ${d.otherName} to join`}</p>
+            <p className="text-xs text-ink-600" role="status">{!connected ? 'Connecting…' : d.ai ? 'AI astrologer · can make mistakes' : state.otherPresent ? 'Here now' : state.startedAt ? 'Away' : `Waiting for ${d.otherName} to join`}</p>
           </div>
           <Countdown endsAt={endsAt} minutes={d.durationMinutes} />
           {canAddTime && <Button size="sm" onClick={onAddTime}><Plus size={16} aria-hidden /> Add time</Button>}
@@ -239,7 +239,7 @@ function Live({ details: d, call, added, onAddTime, onLeave, onEnded }: { detail
         {error && <Alert tone="danger">{error}</Alert>}
         <div className={!call ? undefined : hasDetails(d) ? 'space-y-4' : 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]'}>
           {call && <Call access={call} type={d.type as 'audio' | 'video'} otherName={d.otherName} otherPhoto={d.otherPhotoUrl} onConnected={() => setConnected(true)} onLeave={onLeave} />}
-          <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} onSend={send} /></Card>
+          <Card className="overflow-hidden"><Chat messages={messages} role={d.role} otherName={d.otherName} typing={state.typing} onSend={send} /></Card>
         </div>
       </div>
     </WithDetails>

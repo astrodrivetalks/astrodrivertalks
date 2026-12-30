@@ -5,11 +5,12 @@ import { PayDialog } from '@/components/site/pay-dialog';
 import { cx } from '@/components/ui';
 import { apiFetch, invalidate, toApiError } from '@/lib/api/browser';
 import type { SessionDetails } from '@/lib/account/types';
-import { priceText } from '@/lib/format';
+import { AI_MINUTES, priceText } from '@/lib/format';
 import { go } from '@/lib/nav';
 import { payDirect } from '@/lib/payments/pay-session';
 
 const MINUTES = [5, 10, 15, 30];
+const AI_BLOCKS = [1, 2, 3, 6].map((n) => n * AI_MINUTES);
 
 /** Pays for more time: added to the session while it runs, or as a new one with the same astrologer when it has ended. */
 export function MoreTime({ d, live, dialog, onAdded }: { d: SessionDetails; live: boolean; dialog: RefObject<HTMLDialogElement | null>; onAdded: (minutes: number) => void }) {
@@ -28,12 +29,12 @@ export function MoreTime({ d, live, dialog, onAdded }: { d: SessionDetails; live
       <fieldset>
         <legend className="text-sm font-medium">Minutes</legend>
         <div className="mt-1.5 grid grid-cols-4 gap-2">
-          {MINUTES.map((m) => (
+          {(d.ai ? AI_BLOCKS : MINUTES).map((m) => (
             <button key={m} type="button" onClick={() => setMinutes(m)} aria-pressed={minutes === m} aria-label={`${m} minutes`}
               className={cx('h-11 rounded-2xl border font-ui text-sm font-semibold tabular', minutes === m ? 'border-ink-900 bg-primary-100' : 'border-line text-ink-800 hover:bg-fundo')}>{m}</button>
           ))}
         </div>
-        <p className="mt-1.5 text-xs text-ink-600">{priceText(rateMinor, minutes, people)}</p>
+        <p className="mt-1.5 text-xs text-ink-600">{priceText(rateMinor, minutes, people, d.ai)}</p>
       </fieldset>
     </PayDialog>
   );

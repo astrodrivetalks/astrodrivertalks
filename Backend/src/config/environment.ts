@@ -61,6 +61,8 @@ const schema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().trim().optional().transform((v) => v || undefined),
   /** Chosen by you when adding the webhook in the Razorpay dashboard. */
   RAZORPAY_WEBHOOK_SECRET: z.string().trim().optional().transform((v) => v || undefined),
+  /** Claude API key for AstroBot, the AI astrologer. Without it AstroBot can't be booked. */
+  ANTHROPIC_API_KEY: z.string().trim().optional().transform((v) => v || undefined),
   // File uploads (Supabase Storage). The URL may come from the name Supabase's own setup page uses.
   SUPABASE_URL: z.string().trim().optional().transform((v) => (v || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || '').replace(/\/+$/, '') || undefined),
   /** The secret key (sb_secret_… or the old service_role key). It has full access to the project: never send it to a client. */

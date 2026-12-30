@@ -19,6 +19,9 @@ const consultationSchema = new Schema(
     endsAt: Date, // startedAt + durationMinutes
     customerSeenAt: Date,
     astrologerSeenAt: Date,
+    ai: Boolean, // with AstroBot (see astrobot.service.ts)
+    free: Boolean, // started as the free session with AstroBot; time added later is paid
+    aiReplyingUntil: Date, // it is writing a reply; free again after this time if the server stopped
     durationMinutes: { type: Number, min: 1, required: true },
     ratePerMinuteMinor: { type: Number, min: 0, required: true }, // for one person
     peopleCount: Number, // people paid for; missing on bookings from before the price depended on it (one)

@@ -9,12 +9,12 @@ import type { ChatMessage, SessionRole } from '@/lib/account/types';
 const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 /** Message list with a composer; without `onSend` it is a read-only transcript. */
-export function Chat({ messages, role, otherName, onSend }: { messages: ChatMessage[]; role: SessionRole; otherName: string; onSend?: (body: string) => Promise<void> }) {
+export function Chat({ messages, role, otherName, typing, onSend }: { messages: ChatMessage[]; role: SessionRole; otherName: string; typing?: boolean; onSend?: (body: string) => Promise<void> }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const list = useRef<HTMLOListElement>(null);
-  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [messages.length]);
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [messages.length, typing]);
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -29,7 +29,7 @@ export function Chat({ messages, role, otherName, onSend }: { messages: ChatMess
   return (
     <section aria-label="Chat" className="flex h-[440px] flex-col">
       <ol ref={list} aria-live="polite" className="flex-1 space-y-3 overflow-y-auto p-4">
-        {messages.length === 0 && <li className="py-10 text-center text-sm text-ink-600">No messages yet.</li>}
+        {messages.length === 0 && !typing && <li className="py-10 text-center text-sm text-ink-600">No messages yet.</li>}
         {messages.map((m) => {
           const mine = m.senderRole === role;
           return (
@@ -39,6 +39,7 @@ export function Chat({ messages, role, otherName, onSend }: { messages: ChatMess
             </li>
           );
         })}
+        {typing && <li className="w-fit rounded-2xl bg-fundo px-4 py-2.5 text-sm text-ink-600">{otherName} is typing…</li>}
       </ol>
       {onSend && (
         <form onSubmit={submit} className="border-t border-line p-3">

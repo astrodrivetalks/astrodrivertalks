@@ -13,6 +13,8 @@ const astrologerSchema = new Schema(
     phone: { type: String, trim: true, select: false },
     email: { type: String, trim: true, lowercase: true, select: false },
     slug: { type: String, required: true, lowercase: true, trim: true },
+    isAi: { type: Boolean, default: false }, // AstroBot: answered by consultations/astrobot.service.ts. Set by catalog/astrobot.ts only.
+    freeMinutes: { type: Number, min: 0, max: 60, default: 0 }, // AI only: a customer's first session is free for this long, once per account
     photoUrl: String,
     headline: String,
     bio: String,

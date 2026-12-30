@@ -10,6 +10,10 @@ export interface PublicAstrologer {
   gender: string; experienceYears: number; languages: string[]; specializations: string[]; city?: string;
   rates: { chat: number; audio: number; video: number }; currency: string;
   availability: { chat: boolean; audio: boolean; video: boolean };
+  /** AstroBot: an AI, not a person. */
+  isAi?: boolean;
+  /** AI only: the first session is free for this long, once per customer. */
+  freeMinutes?: number;
   isOnline: boolean; featured: boolean; rating: number; reviewCount: number; consultationCount: number;
 }
 export interface Review { _id: string; customerName?: string; rating: number; comment?: string; createdAt: string }

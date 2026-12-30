@@ -136,6 +136,7 @@ export const resources: CrudResource[] = [
       languages: opt(tags), specializations: opt(tags), city: opt(s), countryCode: opt(s.length(2)),
       rates: opt(z.object({ chat: opt(money), audio: opt(money), video: opt(money) })), currency: opt(s.length(3)),
       availability: opt(z.object({ chat: opt(z.boolean()), audio: opt(z.boolean()), video: opt(z.boolean()) })),
+      freeMinutes: opt(z.number().int().min(0).max(60)),
       featured: opt(z.boolean()), commissionPercent: opt(z.number().min(0).max(100)),
       status: opt(z.enum(['pending', 'approved', 'rejected', 'suspended'])),
       kycStatus: opt(z.enum(['not_submitted', 'submitted', 'verified', 'rejected', 'expired'])), kycNotes: opt(s),

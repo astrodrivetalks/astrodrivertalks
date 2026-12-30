@@ -5,7 +5,7 @@ import { MessageCircle, Phone, Video } from 'lucide-react';
 import type { PublicAstrologer } from '@/lib/site/data';
 import { useIsOnline } from '@/lib/site/online';
 import { Avatar, Badge, Stars } from '@/components/ui';
-import { formatMoney, humanize, LANGUAGE_NAMES } from '@/lib/format';
+import { AI_MINUTES, formatMoney, humanize, LANGUAGE_NAMES } from '@/lib/format';
 
 function lowestRate(a: PublicAstrologer) {
   const r = (['chat', 'audio', 'video'] as const).filter((t) => a.availability[t] && a.rates[t] > 0).map((t) => a.rates[t]);
@@ -22,6 +22,8 @@ export function AstrologerCard({ a }: { a: PublicAstrologer }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 className="truncate font-display text-base font-semibold text-ink-900">{a.displayName}</h3>
+            {a.isAi && <Badge>AI</Badge>}
+            {a.isAi && !!a.freeMinutes && <Badge tone="success">{a.freeMinutes} min free</Badge>}
             {a.featured && <Badge tone="primary">Top</Badge>}
           </div>
           <p className="mt-0.5 line-clamp-2 text-sm text-ink-600">{a.headline}</p>
@@ -32,12 +34,14 @@ export function AstrologerCard({ a }: { a: PublicAstrologer }) {
       </div>
       <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-4 text-xs text-ink-600">
         <div><dt>Rating</dt><dd className="mt-0.5"><Stars value={a.rating} /></dd></div>
-        <div><dt>Experience</dt><dd className="mt-0.5 font-ui text-sm font-semibold text-ink-900">{a.experienceYears} yrs</dd></div>
+        {a.isAi
+          ? <div><dt>Type</dt><dd className="mt-0.5 font-ui text-sm font-semibold text-ink-900">AI</dd></div>
+          : <div><dt>Experience</dt><dd className="mt-0.5 font-ui text-sm font-semibold text-ink-900">{a.experienceYears} yrs</dd></div>}
         <div><dt>Speaks</dt><dd className="mt-0.5 truncate font-ui text-sm font-semibold text-ink-900">{a.languages.map((l) => LANGUAGE_NAMES[l] ?? l).join(', ')}</dd></div>
       </dl>
       <div className="mt-auto flex items-center justify-between pt-4">
         <p className="text-sm text-ink-600">
-          {from > 0 ? <>From <span className="font-ui text-base font-semibold text-ink-900 tabular">{formatMoney(from)}</span>/min</> : 'Pricing on request'}
+          {from > 0 ? <>From <span className="font-ui text-base font-semibold text-ink-900 tabular">{formatMoney(a.isAi ? from * AI_MINUTES : from)}</span>/{a.isAi ? `${AI_MINUTES} min` : 'min'}</> : 'Pricing on request'}
         </p>
         <span className="flex gap-1.5 text-ink-600" aria-label="Available modes">
           {a.availability.chat && <MessageCircle size={16} aria-label="Chat" />}
