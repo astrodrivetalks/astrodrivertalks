@@ -56,3 +56,46 @@ export interface ZodiacSign {
   element: string;
   translations: Record<string, string>;
 }
+
+export interface Paged<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export type Mode = 'chat' | 'audio' | 'video';
+
+/** Same shape as PublicAstrologer on the website (Frontend/src/lib/site/data.ts). */
+export interface PublicAstrologer {
+  _id: string;
+  displayName: string;
+  slug: string;
+  photoUrl?: string;
+  headline?: string;
+  bio?: string;
+  experienceYears: number;
+  languages: string[];
+  specializations: string[];
+  city?: string;
+  /** Paise per minute. */
+  rates: Record<Mode, number>;
+  availability: Record<Mode, boolean>;
+  /** AstroBot: an AI, not a person. */
+  isAi?: boolean;
+  /** OK with free chats: customers can use theirs here. */
+  freeChat?: boolean;
+  isOnline: boolean;
+  featured: boolean;
+  rating: number;
+  reviewCount: number;
+  consultationCount: number;
+}
+
+export interface Review {
+  _id: string;
+  customerName?: string;
+  rating: number;
+  comment?: string;
+  createdAt: string;
+}
